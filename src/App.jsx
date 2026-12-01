@@ -5733,6 +5733,8 @@ function CobrosScreen() {
   const [rows, setRows] = useState([]); const [logOut, setLogOut] = useState([]); const [logIn, setLogIn] = useState([])
   const [load, setLoad] = useState(true); const [err, setErr] = useState(''); const [saving, setSaving] = useState(false); const [upd, setUpd] = useState(false); const [msg, setMsg] = useState(null); const [busca, setBusca] = useState('')
   const [termMap, setTermMap] = useState({}); const [termEdits, setTermEdits] = useState({})
+  const [termCobMap, setTermCobMap] = useState({}); const [termCobEdits, setTermCobEdits] = useState({}) // término de cobro por cliente (Cash In)
+  const [semMap, setSemMap] = useState({}) // semana programada de pago por orden (ISO lunes)
   const [modo, setModo] = useState('out') // out = por pagar (Compra) | in = por cobrar (ventas)
   const [vista, setVista] = useState('planilla') // planilla | reporte
   const [repNivel, setRepNivel] = useState('ent'); const [repFiltro, setRepFiltro] = useState('todas')
@@ -5742,6 +5744,10 @@ function CobrosScreen() {
   const bU = (b) => String(b || '').trim().toUpperCase()
   const termOf = (b) => { const k = bU(b); return termEdits[k] !== undefined ? termEdits[k] : (termMap[k] || '') }
   const setTerm = (b, v) => { const k = bU(b); setTermEdits((s) => ({ ...s, [k]: v })) }
+  // Término de cobro por cliente (Cash In): editable, con fallback al Término que trae Monday en la orden.
+  const termCobOf = (o) => { const k = bU(o.Cliente); if (termCobEdits[k] !== undefined) return termCobEdits[k]; if (termCobMap[k] != null && termCobMap[k] !== '') return termCobMap[k]; return String(o.Termino || '') }
+  const setTermCob = (cli, v) => { const k = bU(cli); setTermCobEdits((s) => ({ ...s, [k]: v })) }
+  const guardarTermCob = async () => { const tm = { ...termCobMap }; Object.keys(termCobEdits).forEach((k) => tm[k] = termCobEdits[k]); const cs = [...new Set(Object.keys(tm))].sort(); const mat = [['CLIENTE', 'TERMINO_COBRO'], ...cs.map((c) => [c, tm[c] || ''])]; try { await gWriteReport('Config_TerminoCobro', mat) } catch { } setTermCobMap(tm); setTermCobEdits({}) }
   const esOut = modo === 'out'
   const amtField = esOut ? 'Cost' : 'Price'
   const dimField = esOut ? 'Marca' : 'Cliente'
@@ -5750,13 +5756,15 @@ function CobrosScreen() {
   const curTab = esOut ? 'Pagos_Log' : 'Cobros_Log'
   const entLbl = esOut ? 'Marca' : 'Cliente'
   const amtLbl = esOut ? 'Costo' : 'Por cobrar'
-  const verbo = esOut ? 'Pagado' : 'Cobrado'
+  const verbo = esOut ? 'Abonado' : 'Cobrado'
   const okEst = esOut ? 'Pagada' : 'Cobrada'
   const cargar = async () => {
     setLoad(true); setErr('')
     try {
       try { const tj = await gReadTab('Config_TerminoMarca'); if (tj && tj.ok && tj.values && tj.values.length > 1) { const tm = {}; tj.values.slice(1).forEach((r) => { if (r && r[0]) tm[bU(r[0])] = String(r[1] || '') }); setTermMap(tm) } } catch { }
       try { const fj = await gReadTab('Config_Flujo'); if (fj && fj.ok && fj.values) { const row = fj.values.find((r) => bU(r[0]) === 'SALDO_INICIAL'); if (row) setSaldoIni(num(row[1])) } } catch { }
+      try { const sj = await gReadTab('Config_SemanaPago'); if (sj && sj.ok && sj.values && sj.values.length > 1) { const sm = {}; sj.values.slice(1).forEach((r) => { if (r && r[0]) sm[bU(r[0])] = String(r[1] || '') }); setSemMap(sm) } } catch { }
+      try { const cj = await gReadTab('Config_TerminoCobro'); if (cj && cj.ok && cj.values && cj.values.length > 1) { const cm = {}; cj.values.slice(1).forEach((r) => { if (r && r[0]) cm[bU(r[0])] = String(r[1] || '') }); setTermCobMap(cm) } } catch { }
       const leeLog = async (tab) => { try { const pj = await gReadTab(tab); const arr = []; if (pj && pj.ok && pj.values && pj.values.length > 1) { const H = pj.values[0].map((h) => String(h || '')); pj.values.slice(1).forEach((r) => { if ((r || []).some((x) => x !== '' && x != null)) { const o = {}; H.forEach((h, i) => o[h] = (r[i] != null ? r[i] : '')); if (o.Marca && !o.Entidad) o.Entidad = o.Marca; arr.push(o) } }) } return arr } catch { return [] } }
       setLogOut(await leeLog('Pagos_Log')); setLogIn(await leeLog('Cobros_Log'))
       const j = await gReadTab('Cobros_Finanzas')
@@ -5788,9 +5796,17 @@ function CobrosScreen() {
   const ym = (d) => d ? d.toISOString().slice(0, 7) : ''
   const mesLbl = (k) => { const [y, m] = k.split('-'); const nm = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic']; return nm[parseInt(m, 10) - 1] + ' ' + y }
   const diasFactura = (o) => { const d = aDate(o['Customer XFD']); if (!d) return null; return Math.floor((Date.now() - d.getTime()) / 86400000) }
-  const plazoDe = (o) => { const dias = diasFactura(o); if (dias == null) return ''; const s = String(o['Termino'] || '').toLowerCase(); if (/consign/.test(s)) return 'Consignación'; return dias > parseDias(o['Termino']) ? 'Fuera de plazo' : 'Dentro de plazo' }
-  const diasDe = (o) => esOut ? parseDias(termOf(o['Marca'])) : parseDias(o['Termino'])
+  const plazoDe = (o) => { const dias = diasFactura(o); if (dias == null) return ''; const t = termCobOf(o); const s = String(t || '').toLowerCase(); if (/consign/.test(s)) return 'Consignación'; return dias > parseDias(t) ? 'Fuera de plazo' : 'Dentro de plazo' }
+  const diasDe = (o) => esOut ? parseDias(termOf(o['Marca'])) : parseDias(termCobOf(o))
   const pagoSugerido = (o) => { const base = aDate(o['Customer XFD']); if (!base) return null; const d = new Date(base.getTime()); d.setUTCDate(d.getUTCDate() + diasDe(o)); return d }
+  // Semana programada de pago: horizonte 12 meses (lunes de cada semana). Default = semana sugerida (XFD + término de marca).
+  const lunesISO = (d) => { if (!d) return ''; const x = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate())); const wd = (x.getUTCDay() + 6) % 7; x.setUTCDate(x.getUTCDate() - wd); return x.toISOString().slice(0, 10) }
+  const SEMANAS = (() => { const out = []; const b = new Date(); const start = new Date(Date.UTC(b.getUTCFullYear(), b.getUTCMonth(), b.getUTCDate())); const wd = (start.getUTCDay() + 6) % 7; start.setUTCDate(start.getUTCDate() - wd); const MM = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic']; for (let i = 0; i < 53; i++) { const d = new Date(start.getTime() + i * 7 * 86400000); const iso = d.toISOString().slice(0, 10); const lbl = 'Sem ' + (i + 1) + ' · ' + String(d.getUTCDate()).padStart(2, '0') + ' ' + MM[d.getUTCMonth()] + ' ' + String(d.getUTCFullYear()).slice(2); out.push({ iso, lbl }) } return out })()
+  const semLbl = (iso) => { const f = SEMANAS.find((s) => s.iso === iso); if (f) return f.lbl; if (!iso) return ''; const d = new Date(iso + 'T00:00:00Z'); const MM = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic']; return isNaN(d.getTime()) ? iso : String(d.getUTCDate()).padStart(2, '0') + ' ' + MM[d.getUTCMonth()] + ' ' + String(d.getUTCFullYear()).slice(2) }
+  const fXF = (o) => { const d = aDate(o['Customer XFD']); return d ? d.toISOString().slice(0, 10) : String(o['Customer XFD'] || '') }
+  const fFecha = (v) => { const d = aDate(v); return d ? d.toISOString().slice(0, 10) : String(v || '') }
+  const semOf = (o) => { const k = bU(o.Name); return semMap[k] !== undefined ? semMap[k] : lunesISO(pagoSugerido(o)) }
+  const setSem = (o, v) => { const k = bU(o.Name); setSemMap((s) => { const n = { ...s, [k]: v }; try { const mat = [['ORDEN', 'SEMANA'], ...Object.keys(n).filter((x) => n[x]).map((x) => [x, n[x]])]; gWriteReport('Config_SemanaPago', mat) } catch { } return n }) }
   const colLbl = (k) => (k === 'Vencido' || k === 'Posterior' || k === 'Sin fecha') ? k : mesLbl(k)
   const proj = (() => {
     const b = new Date(); const startMs = Date.UTC(b.getUTCFullYear(), b.getUTCMonth(), 1); const horizonMs = Date.UTC(b.getUTCFullYear(), b.getUTCMonth() + 12, 1)
@@ -5941,15 +5957,19 @@ function CobrosScreen() {
             <div className="tablewrap" style={{ maxHeight: '60vh' }}>
               <table className="vfix gridcols" style={{ width: 'auto', minWidth: 1100, fontSize: 12 }}>
                 <thead>
-                  <tr><th className="l" colSpan={esOut ? 7 : 6} style={{ background: '#eef2f7' }}>De Monday</th>{esOut && <th style={{ background: '#e8f0fe', color: '#1458b3' }}>Config</th>}<th colSpan={esOut ? 4 : 6} style={{ background: esOut ? '#fdecec' : '#e7f4ea', color: esOut ? '#c0392b' : '#2e7d32' }}>{esOut ? 'Cash Out (por pagar)' : 'Cash In (por cobrar)'}</th></tr>
-                  <tr><th className="l">Orden</th><th className="l">Status</th><th className="l">Order Type</th><th className="l">Temp.</th><th className="l">Marca</th><th className="l">Cliente</th><th>{amtLbl}</th>{esOut && <th className="l">Término Marca</th>}<th>{verbo}</th><th>Pendiente</th><th className="l">Estado</th>{!esOut && <th>Días</th>}{!esOut && <th className="l">Plazo</th>}<th></th></tr>
+                  <tr><th className="l" colSpan={esOut ? 8 : 7} style={{ background: '#eef2f7' }}>De Monday</th>{esOut && <th colSpan={3} style={{ background: '#e8f0fe', color: '#1458b3' }}>Config</th>}<th colSpan={esOut ? 7 : 7} style={{ background: esOut ? '#fdecec' : '#e7f4ea', color: esOut ? '#c0392b' : '#2e7d32' }}>{esOut ? 'Cash Out (por pagar)' : 'Cash In (por cobrar)'}</th></tr>
+                  <tr><th className="l">Orden</th><th className="l">Status</th><th className="l">Order Type</th><th className="l">Temp.</th><th className="l">Marca</th><th className="l">Cliente</th><th className="l">XF</th><th>{amtLbl}</th>{esOut && <th className="l">Término Marca</th>}{esOut && <th className="l">Pago sugerido<br /><span className="unit" style={{ fontWeight: 400 }}>XF + término</span></th>}{esOut && <th className="l">Semana prog. de pago</th>}{!esOut && <th className="l">Término cobro</th>}<th>{verbo}</th><th>{esOut ? 'Saldo pendiente' : 'Pendiente'}</th><th className="l">Estado</th>{esOut && <th className="l">Fecha Pago 1</th>}{esOut && <th className="l">Fecha Pago 2</th>}{esOut && <th className="l">Fecha Pago 3</th>}{!esOut && <th>Días</th>}{!esOut && <th className="l">Plazo</th>}<th></th></tr>
                 </thead>
                 <tbody>
                   {filtered.slice(0, 2500).map((o, i) => { const pg = pagEff(o); const co = amtOf(o); const pend = co - pg; const est = pend <= 0.5 ? okEst : 'Pendiente'; return <tr key={o.Name + i}>
-                    <td className="l">{o['Name']}</td><td className="l">{o['Status']}</td><td className="l">{o['Order Type']}</td><td className="l">{o['Temporada']}</td><td className="l">{o['Marca']}</td><td className="l sub2">{o['Cliente']}</td>
+                    <td className="l">{o['Name']}</td><td className="l">{o['Status']}</td><td className="l">{o['Order Type']}</td><td className="l">{o['Temporada']}</td><td className="l">{o['Marca']}</td><td className="l sub2">{o['Cliente']}</td><td className="l">{fXF(o)}</td>
                     <td className="tot" style={{ fontWeight: 700 }}>{money(co)}</td>
-                    {esOut && <td className="cell" style={{ background: '#eef4ff' }}><input value={termOf(o['Marca'])} onChange={(e) => setTerm(o['Marca'], e.target.value)} placeholder="ej. 60 días" style={{ width: 100, textAlign: 'left' }} /></td>}
+                    {esOut && <td className="cell" style={{ background: '#eef4ff' }}><input value={termOf(o['Marca'])} onChange={(e) => setTerm(o['Marca'], e.target.value)} onBlur={guardarTerminos} placeholder="ej. 60 días" style={{ width: 100, textAlign: 'left' }} /></td>}
+                    {esOut && (() => { const d = pagoSugerido(o); return <td className="l" style={{ background: '#eef4ff', fontWeight: 600, color: d ? '#1458b3' : 'var(--muted)' }}>{d ? d.toISOString().slice(0, 10) : '— sin XF'}</td> })()}
+                    {!esOut && <td className="cell" style={{ background: '#eef9f0' }}><input value={termCobOf(o)} onChange={(e) => setTermCob(o['Cliente'], e.target.value)} onBlur={guardarTermCob} placeholder="ej. 30 días" style={{ width: 100, textAlign: 'left' }} /></td>}
+                    {esOut && (() => { const sv = semOf(o); const enLista = SEMANAS.some((s) => s.iso === sv); return <td className="cell" style={{ background: '#eef4ff' }}><select value={sv || ''} onChange={(e) => setSem(o, e.target.value)} style={{ fontSize: 11, padding: '3px 6px', maxWidth: 160 }}><option value="">— sin semana —</option>{!enLista && sv && <option value={sv}>{semLbl(sv)} (sugerida)</option>}{SEMANAS.map((s) => <option key={s.iso} value={s.iso}>{s.lbl}</option>)}</select></td> })()}
                     <td className="tot" style={{ color: '#2e7d32' }}>{pg ? money(pg) : '—'}</td><td className="tot" style={{ fontWeight: 700, color: pend > 0.5 ? '#c0392b' : '#2e7d32' }}>{money(pend)}</td><td className="l"><Pill estado={est} /></td>
+                    {esOut && <td className="l">{fFecha(o['Fecha Pago 1'])}</td>}{esOut && <td className="l">{fFecha(o['Fecha Pago 2'])}</td>}{esOut && <td className="l">{fFecha(o['Fecha Pago 3'])}</td>}
                     {!esOut && <td className="tot">{diasFactura(o) == null ? '' : fmt(diasFactura(o))}</td>}
                     {!esOut && (() => { const pl = plazoDe(o); const fuera = pl === 'Fuera de plazo'; return <td className="l"><span style={{ fontSize: 11, fontWeight: 700, padding: '2px 8px', borderRadius: 10, background: fuera ? '#fdecea' : pl === 'Consignación' ? '#eef2f7' : '#e7f4ea', color: fuera ? '#c0392b' : pl === 'Consignación' ? '#555' : '#2e7d32' }}>{pl || '—'}</span></td> })()}
                     <td><button className="btn" style={{ padding: '2px 8px' }} onClick={() => addPagoOrden(o)} title={esOut ? 'Registrar un pago' : 'Registrar un cobro'}>{esOut ? '➕ Pago' : '➕ Cobro'}</button></td>
@@ -6340,27 +6360,7 @@ function EbpEvolutionScreen({ empresa, sbus }) {
           <button className="btn" onClick={() => setVerCambios((v) => !v)} style={{ fontWeight: 700, color: '#be185d' }}>{verCambios ? '▾' : '▸'} 🔁 Cambios vs semana pasada</button>
         </div>
         {verCambios && <MondayTracking />}
-        <div style={{ marginTop: 14, marginBottom: verDetalle ? 6 : 0 }}>
-          <button className="btn" onClick={() => setVerDetalle((v) => !v)} style={{ fontWeight: 700, color: '#0e7490' }}>{verDetalle ? '▾' : '▸'} 📋 Detalle de órdenes <span className="unit">({fmt(fil.length)} órdenes)</span></button>
-        </div>
-        {verDetalle && <div className="panel">
-          <h3 style={{ color: '#0e7490', display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}><span>📋 Detalle de órdenes <span className="unit">(Monday · {fmt(fil.length)} órdenes con los filtros actuales{stamp ? ` · datos al ${stamp}` : ''})</span></span></h3>
-          {load ? <div className="sub no-ayuda">Cargando…</div> : fil.length === 0 ? <div className="sub no-ayuda" style={{ color: 'var(--muted)' }}>No hay órdenes para este filtro.</div> :
-            <div className="tablewrap" style={{ marginTop: 6, maxHeight: '70vh' }}>
-              <table className="vfix gridcols" style={{ width: 'auto', minWidth: 1200, fontSize: 12 }}>
-                <thead><tr><th className="l">Marca</th><th className="l">Cliente</th><th className="l">Customer</th><th className="l">Customer SF</th><th className="l">PO</th><th className="l">Temp.</th><th className="l">Status</th><th className="l">Order type</th><th className="l">Término</th><th className="l">Order date</th><th className="l">Encargado</th><th>Unidades</th><th>Costo</th><th>Venta PV</th><th className="l">XF</th><th className="l">ETA</th><th className="l">Est. Delivery</th><th className="l">Logística</th></tr></thead>
-                <tbody>
-                  {[...fil].sort((a, b) => (a.marca || '').localeCompare(b.marca || '') || b.pv - a.pv).slice(0, 2000).map((r, i) => { const cliR = armOn ? armDe(cliReal(r)).arm : cliReal(r); return (
-                    <tr key={i}>
-                      <td className="l">{r.marca}</td><td className="l sub2">{cliR}</td><td className="l">{r.cliente}</td><td className="l">{r.clienteSF || ''}</td><td className="l">{r.po || ''}</td><td className="l">{r.tempC}</td><td className="l">{monPill(r.status, 'status')}</td><td className="l">{monPill(r.tipo, 'tipo')}</td><td className="l">{r.termino || ''}</td><td className="l">{r.orderDate || ''}</td><td className="l">{r.encargado || ''}</td><td className="tot">{fmt(r.unidades)}</td><td className="tot">{r.cost ? fmt(r.cost) : ''}</td><td className="tot" style={{ fontWeight: 700 }}>{fmt(r.pv)}</td><td className="l">{r.xf || ''}</td><td className="l">{r.eta || ''}</td><td className="l">{r.edd || ''}</td><td className="l">{monPill(r.logStatus, 'log')}</td>
-                    </tr>
-                  ) })}
-                </tbody>
-              </table>
-            </div>}
-          {fil.length > 2000 && <div className="sub no-ayuda" style={{ color: 'var(--muted)', marginTop: 4 }}>Mostrando las primeras 2,000 órdenes. Afina los filtros para ver menos.</div>}
-        </div>}
-        {armOn && sinArm > 0 && <div className="sub no-ayuda" style={{ color: '#b45309', marginTop: 10 }}>🔸 {sinArm} cliente(s) sin match en la base armonizada del EBP (se muestran con su nombre de Monday). Agrégalo en la hoja "BASE DE DATOS CLIENTE Y PAIS" del EBP si debería cuadrar.</div>}
+        {armOn && sinArm > 0 &&<div className="sub no-ayuda" style={{ color: '#b45309', marginTop: 10 }}>🔸 {sinArm} cliente(s) sin match en la base armonizada del EBP (se muestran con su nombre de Monday). Agrégalo en la hoja "BASE DE DATOS CLIENTE Y PAIS" del EBP si debería cuadrar.</div>}
         </div>
       </div>}
     </div>
