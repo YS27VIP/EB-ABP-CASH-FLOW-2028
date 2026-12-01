@@ -5741,6 +5741,7 @@ function CobrosScreen() {
   const [form, setForm] = useState({ fecha: new Date().toISOString().slice(0, 10), nivel: 'Orden', entidad: '', orden: '', monto: '', semana: '', comentario: '' })
   const [savingPago, setSavingPago] = useState(false)
   const [saldoIni, setSaldoIni] = useState(0); const [grpFlujo, setGrpFlujo] = useState('ambos')
+  const [projGran, setProjGran] = useState('mes') // 'mes' | 'semana' — granularidad de la proyección de pago/cobro
   const bU = (b) => String(b || '').trim().toUpperCase()
   const termOf = (b) => { const k = bU(b); return termEdits[k] !== undefined ? termEdits[k] : (termMap[k] || '') }
   const setTerm = (b, v) => { const k = bU(b); setTermEdits((s) => ({ ...s, [k]: v })) }
@@ -5807,12 +5808,15 @@ function CobrosScreen() {
   const fFecha = (v) => { const d = aDate(v); return d ? d.toISOString().slice(0, 10) : String(v || '') }
   const semOf = (o) => { const k = bU(o.Name); return semMap[k] !== undefined ? semMap[k] : lunesISO(pagoSugerido(o)) }
   const setSem = (o, v) => { const k = bU(o.Name); setSemMap((s) => { const n = { ...s, [k]: v }; try { const mat = [['ORDEN', 'SEMANA'], ...Object.keys(n).filter((x) => n[x]).map((x) => [x, n[x]])]; gWriteReport('Config_SemanaPago', mat) } catch { } return n }) }
-  const colLbl = (k) => (k === 'Vencido' || k === 'Posterior' || k === 'Sin fecha') ? k : mesLbl(k)
+  const colLbl = (k) => (k === 'Vencido' || k === 'Posterior' || k === 'Sin fecha') ? k : (String(k).length === 10 ? semLbl(k) : mesLbl(k))
+  // Fecha efectiva de pago/cobro de una orden: la semana que fijaste a mano (Cash Out) manda; si no, la sugerida (XFD + término).
+  const fechaEfectiva = (o) => { if (esOut) { const k = bU(o.Name); const ms = semMap[k]; if (ms) { const dd = aDate(ms); if (dd) return dd } } return pagoSugerido(o) }
   const proj = (() => {
+    const semanal = projGran === 'semana'
     const b = new Date(); const startMs = Date.UTC(b.getUTCFullYear(), b.getUTCMonth(), 1); const horizonMs = Date.UTC(b.getUTCFullYear(), b.getUTCMonth() + 12, 1)
-    const map = {}; const meses = new Set(); let sinFecha = 0, venc = false, post = false
-    baseRows.forEach((o) => { const d = pagoSugerido(o); const amt = Math.max(0, amtOf(o) - pagEff(o)); if (amt <= 0.5) return; if (!d) { sinFecha += amt; return } const t = d.getTime(); let k; if (t < startMs) { k = 'Vencido'; venc = true } else if (t >= horizonMs) { k = 'Posterior'; post = true } else { k = ym(d); meses.add(k) } const mc = (esOut ? o.Marca : o.Cliente) || '(sin)'; (map[mc] || (map[mc] = {}))[k] = (map[mc][k] || 0) + amt })
-    const cols = [...(venc ? ['Vencido'] : []), ...[...meses].sort(), ...(post ? ['Posterior'] : [])]
+    const map = {}; const cuentas = new Set(); let sinFecha = 0, venc = false, post = false
+    baseRows.forEach((o) => { const d = fechaEfectiva(o); const amt = Math.max(0, amtOf(o) - pagEff(o)); if (amt <= 0.5) return; if (!d) { sinFecha += amt; return } const t = d.getTime(); let k; if (t < startMs) { k = 'Vencido'; venc = true } else if (t >= horizonMs) { k = 'Posterior'; post = true } else { k = semanal ? lunesISO(d) : ym(d); cuentas.add(k) } const mc = (esOut ? o.Marca : o.Cliente) || '(sin)'; (map[mc] || (map[mc] = {}))[k] = (map[mc][k] || 0) + amt })
+    const cols = [...(venc ? ['Vencido'] : []), ...[...cuentas].sort(), ...(post ? ['Posterior'] : [])]
     return { map, cols, marcas: Object.keys(map).sort(), sinFecha }
   })()
   // ===== Flujo de fondos proyectado (combina Cash In = ingresos y Cash Out = egresos), mes a mes con saldo arrastrado =====
@@ -6010,8 +6014,11 @@ function CobrosScreen() {
         <div className="toolbar" style={{ marginBottom: 8, flexWrap: 'wrap' }}>
           <span className="empchip" style={{ background: esOut ? '#c0392b' : '#2e7d32', marginLeft: 0, fontSize: 13, padding: '4px 12px' }}>📅 {esOut ? 'Proyección de pago (Cash Out)' : 'Proyección de cobro (Cash In)'}</span>
           <span className="unit" style={{ alignSelf: 'center' }}>{esOut ? 'Fecha sugerida = XFD + término de la marca.' : 'Fecha sugerida = XFD + término del cliente.'} Monto = {esOut ? 'costo' : 'venta'} pendiente.</span>
+          <span className="unit" style={{ alignSelf: 'center', marginLeft: 8 }}>Ver:</span>
+          <button className="btn" onClick={() => setProjGran('mes')} style={projGran === 'mes' ? { background: '#0e7490', color: '#fff' } : {}}>Mensual</button>
+          <button className="btn" onClick={() => setProjGran('semana')} style={projGran === 'semana' ? { background: '#0e7490', color: '#fff' } : {}}>Semanal</button>
           <div className="spacer"></div>
-          <button className="btn" onClick={exportarProyeccion}>⬇ Excel</button>
+          <button className="btn" onClick={exportarProyeccion} style={{ background: '#217346', color: '#fff', borderColor: '#1a5c38', fontWeight: 700 }}>⬇ Excel</button>
         </div>
         <div className="panel">
           {proj.cols.length === 0 ? <div className="sub no-ayuda" style={{ color: 'var(--muted)' }}>No hay proyección todavía: falta cargar {esOut ? <>el <b>Término</b> por marca</> : <>el <b>término del cliente</b></>} y/o la fecha <b>XFD</b> en las órdenes de Monday.</div> :
@@ -6105,7 +6112,7 @@ function FlujoScreen() {
   const aDate = (v) => { if (v == null || v === '') return null; const s = String(v); const nn = Number(s); if (!isNaN(nn) && nn > 30000 && nn < 90000) return new Date(Date.UTC(1899, 11, 30) + Math.round(nn) * 86400000); const d = new Date(s); return isNaN(d.getTime()) ? null : d }
   const ym = (d) => d ? d.toISOString().slice(0, 7) : ''
   const mesLbl = (k) => { const [y, m] = k.split('-'); const nm = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic']; return nm[parseInt(m, 10) - 1] + ' ' + y }
-  const colLbl = (k) => (k === 'Vencido' || k === 'Posterior' || k === 'Sin fecha') ? k : mesLbl(k)
+  const colLbl = (k) => (k === 'Vencido' || k === 'Posterior' || k === 'Sin fecha') ? k : (String(k).length === 10 ? semLbl(k) : mesLbl(k))
   const rowsOut = rows.filter((o) => esTipoCompra(o['Order Type']))
   const rowsIn = rows.filter((o) => !esTipoCompra(o['Order Type']) && num(o['Price']) > 0)
   const pagOrdenLog = (name, log) => log.filter((p) => String(p.Nivel) === 'Orden' && bU(p.Orden) === bU(name)).reduce((a, p) => a + num(p.Monto), 0)
