@@ -5907,13 +5907,24 @@ function CobrosScreen() {
     aoa.push(['Saldo final', '', ...cols.map((c) => Math.round(fin[c]))])
     exportXlsx(aoa, 'Flujo_de_fondos.xlsx')
   }
-  const exportarPlanilla = () => { const aoa = [['Orden', 'Status', 'Order Type', 'Temp.', 'Marca', 'Cliente', amtLbl, ...(esOut ? ['Término Marca'] : ['Término']), verbo, 'Pendiente', 'Estado', ...(!esOut ? ['Días', 'Plazo'] : [])], ...baseRows.map((o) => { const pg = pagEff(o); const co = amtOf(o); return [o.Name, o.Status, o['Order Type'], o.Temporada, o.Marca, o.Cliente, co, ...(esOut ? [termOf(o.Marca)] : [String(o['Termino'] || '')]), pg, co - pg, (co - pg) <= 0.5 ? okEst : 'Pendiente', ...(!esOut ? [diasFactura(o) == null ? '' : diasFactura(o), plazoDe(o)] : [])] })]; exportXlsx(aoa, (esOut ? 'CashOut_PorPagar' : 'CashIn_PorCobrar') + '.xlsx') }
+  const exportarPlanilla = () => {
+    // El Excel baja EXACTAMENTE lo que ves en la planilla (mismas columnas, mismo orden y mismo filtro/búsqueda).
+    const head = esOut
+      ? ['Orden', 'Status', 'Order Type', 'Temp.', 'Marca', 'Cliente', 'XF', 'Costo', 'Término Marca', 'Pago sugerido (XF+término)', 'Semana prog. de pago', 'Abonado', 'Saldo pendiente', 'Estado', 'Fecha Pago 1', 'Fecha Pago 2', 'Fecha Pago 3']
+      : ['Orden', 'Status', 'Order Type', 'Temp.', 'Marca', 'Cliente', 'XF', 'Por cobrar', 'Término cobro', 'Cobrado', 'Pendiente', 'Estado', 'Días', 'Plazo']
+    const filas = filtered.map((o) => {
+      const pg = pagEff(o), co = amtOf(o), pend = co - pg, est = pend <= 0.5 ? okEst : 'Pendiente'
+      if (esOut) { const d = pagoSugerido(o); return [o.Name, o.Status, o['Order Type'], o.Temporada, o.Marca, o.Cliente, fXF(o), co, termOf(o.Marca), d ? d.toISOString().slice(0, 10) : '', semLbl(semOf(o)), pg, pend, est, fFecha(o['Fecha Pago 1']), fFecha(o['Fecha Pago 2']), fFecha(o['Fecha Pago 3'])] }
+      return [o.Name, o.Status, o['Order Type'], o.Temporada, o.Marca, o.Cliente, fXF(o), co, termCobOf(o), pg, pend, est, (diasFactura(o) == null ? '' : diasFactura(o)), plazoDe(o)]
+    })
+    exportXlsx([head, ...filas], (esOut ? 'CashOut_PorPagar' : 'CashIn_PorCobrar') + '.xlsx')
+  }
   const filtered0 = baseRows.filter((o) => !busca.trim() || (String(o['Cliente'] || '') + ' ' + String(o['Name'] || '') + ' ' + String(o['Marca'] || '')).toUpperCase().indexOf(busca.toUpperCase()) >= 0)
   // Orden de la planilla (solo visual, NO modifica datos). Cada columna tiene su valor de orden.
   const sortVal = (o, col) => { switch (col) { case 'orden': return String(o.Name || ''); case 'status': return String(o.Status || ''); case 'tipo': return String(o['Order Type'] || ''); case 'temp': return String(o.Temporada || ''); case 'marca': return String(o.Marca || ''); case 'cliente': return String(o.Cliente || ''); case 'xf': { const d = aDate(o['Customer XFD']); return d ? d.getTime() : 0 } case 'monto': return amtOf(o); case 'pagosug': { const d = pagoSugerido(o); return d ? d.getTime() : 0 } case 'abonado': return pagEff(o); case 'saldo': return amtOf(o) - pagEff(o); case 'estado': return (amtOf(o) - pagEff(o)) <= 0.5 ? 1 : 0; case 'dias': { const d = diasFactura(o); return d == null ? -1 : d } default: return 0 } }
   const filtered = sortBy ? [...filtered0].sort((a, b) => { const va = sortVal(a, sortBy), vb = sortVal(b, sortBy); return ((typeof va === 'number' && typeof vb === 'number') ? (va - vb) : String(va).localeCompare(String(vb))) * sortDir }) : filtered0
   const clickSort = (col) => { if (sortBy === col) setSortDir((d) => -d); else { setSortBy(col); setSortDir(1) } }
-  const flecha = (col) => sortBy === col ? (sortDir > 0 ? ' ▲' : ' ▼') : ''
+  const flecha = (col) => sortBy === col ? <span style={{ color: '#0e7490' }}>{sortDir > 0 ? ' ▲' : ' ▼'}</span> : <span style={{ color: '#b7c0cc', fontSize: 9 }}> ⇅</span>
   const ordenesDeEnt = baseRows.filter((o) => bU(o[dimField]) === bU(form.entidad)).map((o) => String(o.Name || ''))
   const Pill = ({ estado }) => <span style={{ fontSize: 11, fontWeight: 700, padding: '2px 8px', borderRadius: 10, background: estado === 'Pendiente' ? '#fdecea' : '#e7f4ea', color: estado === 'Pendiente' ? '#c0392b' : '#2e7d32' }}>{estado}</span>
   return (
@@ -5945,7 +5956,8 @@ function CobrosScreen() {
             <label className="no-ayuda" style={{ fontSize: 11 }}>Comentario<br /><input value={form.comentario} onChange={(e) => setForm((f) => ({ ...f, comentario: e.target.value }))} style={{ width: 160 }} /></label>
             <button className="btn primary" disabled={savingPago} onClick={registrarPago}>{savingPago ? 'Guardando…' : (esOut ? '➕ Registrar pago' : '➕ Registrar cobro')}</button>
           </div>
-          <div className="sub no-ayuda" style={{ color: 'var(--muted)', fontSize: 11, marginTop: 6 }}>Puedes registrar varias cuotas para la misma orden o {entLbl.toLowerCase()}. El pendiente se recalcula solo.</div>
+          {(() => { let costo = 0, abon = 0; if (form.nivel === 'Orden' && form.orden) { const o = baseRows.find((x) => bU(x.Name) === bU(form.orden)); if (o) { costo = amtOf(o); abon = pagEff(o) } } else if (form.entidad) { costo = amtEnt(form.entidad); abon = pagEntEff(form.entidad) } const pend = Math.max(0, costo - abon); if (!costo && !abon) return null; return <div className="no-ayuda" style={{ marginTop: 8, display: 'flex', gap: 16, fontSize: 12.5, background: '#f7f9fb', border: '1px solid var(--line)', borderRadius: 8, padding: '7px 13px', alignItems: 'center', flexWrap: 'wrap' }}><span style={{ fontWeight: 800 }}>{form.nivel === 'Orden' ? form.orden : form.entidad}</span><span>{esOut ? 'Costo' : 'Venta'}: <b>{money(costo)}</b></span><span style={{ color: '#2e7d32' }}>Abonado: <b>{money(abon)}</b></span><span style={{ color: pend > 0.5 ? '#c0392b' : '#2e7d32' }}>Pendiente: <b>{money(pend)}</b></span>{pend <= 0.5 && costo > 0 && <span style={{ color: '#2e7d32', fontWeight: 800 }}>✓ {esOut ? 'Pagada' : 'Cobrada'}</span>}</div> })()}
+          <div className="sub no-ayuda" style={{ color: 'var(--muted)', fontSize: 11, marginTop: 6 }}>Puedes registrar varias cuotas para la misma orden o {entLbl.toLowerCase()}. El pendiente se recalcula solo (Pendiente = {esOut ? 'Costo' : 'Venta'} − Abonado). Para corregir un abono, bórralo con 🗑 en la lista de abajo.</div>
 
         {curLog.length > 0 && <div style={{ borderTop: '1px solid var(--line)', marginTop: 12, paddingTop: 10 }}>
           <div className="sub no-ayuda" style={{ fontWeight: 700, marginBottom: 6 }}>{esOut ? 'Pagos' : 'Cobros'} registrados ({curLog.length})</div>
