@@ -5912,6 +5912,7 @@ function CobrosScreen() {
         <div className="spacer"></div>
         <button className="btn" onClick={() => setVista('planilla')} style={vista === 'planilla' ? { background: '#374151', color: '#fff' } : {}}>Planilla</button>
         <button className="btn" onClick={() => setVista('reporte')} style={vista === 'reporte' ? { background: '#374151', color: '#fff' } : {}}>📊 Reporte</button>
+        <button className="btn" onClick={() => (vista === 'reporte' ? exportarReporte() : vista === 'proyeccion' ? exportarProyeccion() : exportarPlanilla())} title="Descarga a Excel la vista actual (Planilla / Reporte / Proyección)">⬇ Excel</button>
         <button className="btn" onClick={() => setVista('proyeccion')} style={vista === 'proyeccion' ? { background: '#374151', color: '#fff' } : {}}>📅 {esOut ? 'Proyección de pago' : 'Proyección de cobro'}</button>
         <button className="btn" disabled={upd} onClick={actualizar} title="Trae de Monday las órdenes abiertas (referencia). No toca lo registrado.">{upd ? 'Actualizando…' : '🔄 Actualizar desde Monday'}</button>
         {esOut && <button className="btn primary" disabled={saving || !hayTermEdits} onClick={guardar} title="Guarda los términos de pago por marca">{saving ? 'Guardando…' : '💾 Guardar términos'}</button>}
@@ -5949,7 +5950,6 @@ function CobrosScreen() {
             <span className="sub no-ayuda" style={{ fontWeight: 700, color: esOut ? '#c0392b' : '#2e7d32' }}>{esOut ? '🔻 Compras por pagar' : '🔺 Ventas por cobrar'} <span className="unit" style={{ fontWeight: 400 }}>({fmt(baseRows.length)} órdenes)</span></span>
             <div className="spacer"></div>
             <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="🔍 buscar marca, cliente u orden…" style={{ minWidth: 220 }} />
-            <button className="btn" onClick={exportarPlanilla}>⬇ Excel</button>
           </div>
           <div className="sub no-ayuda" style={{ color: 'var(--muted)', fontSize: 11, marginBottom: 8, background: '#f7f9fb', border: '1px solid var(--line)', borderRadius: 6, padding: '6px 10px' }}>ℹ️ Una orden queda <b style={{ color: '#2e7d32' }}>{esOut ? 'Pagada' : 'Cobrada'}</b> cuando {esOut ? <>en Monday <b>Payment Sent = YES</b></> : <>en Monday <b>Payment Received = YES</b></>} (se toma el pago completo), o cuando la suma de {esOut ? 'pagos' : 'cobros'} registrados aquí cubre el {esOut ? 'costo' : 'monto'}. <b>Pendiente</b> = {esOut ? 'Costo' : 'Venta'} − {esOut ? 'pagado' : 'cobrado'}; si es ≤ 0 → {esOut ? 'Pagada' : 'Cobrada'}.</div>
           {load ? <div className="sub no-ayuda">Cargando…</div> : baseRows.length === 0 ?
