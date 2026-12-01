@@ -5891,7 +5891,42 @@ function CobrosScreen() {
     if (repNivel === 'ent') { const aoa = [[entLbl, 'Término', 'Órdenes', amtLbl, verbo, 'Pendiente', ...(!esOut ? ['Fuera de plazo'] : []), 'Estado'], ...filEstado(repEnt).map((r) => [r.ent, r.termino, r.ordenes, r.costo, r.pagado, r.pend, ...(!esOut ? [r.vencido || 0] : []), r.estado]), ['TOTAL', '', '', tot.costo, tot.pagado, tot.pend, ...(!esOut ? [filEstado(repEnt).reduce((a, r) => a + (r.vencido || 0), 0)] : []), '']]; exportXlsx(aoa, pref + '_por_' + entLbl + '.xlsx') }
     else { const aoa = [['Orden', 'Marca', 'Cliente', amtLbl, verbo, 'Pendiente', 'Estado', ...(!esOut ? ['Días', 'Plazo'] : [])], ...filEstado(repOrden).map((r) => [r.name, r.marca, r.cliente, r.costo, r.pagado, r.pend, r.estado, ...(!esOut ? [r.dias == null ? '' : r.dias, r.plazo] : [])]), ['TOTAL', '', '', tot.costo, tot.pagado, tot.pend, '']]; exportXlsx(aoa, pref + '_por_orden.xlsx') }
   }
-  const exportarProyeccion = () => { const aoa = [['Término', (esOut ? 'Marca' : 'Cliente'), ...proj.cols.map(colLbl), 'Total'], ...proj.marcas.map((mc) => { const rt = proj.cols.reduce((a, c) => a + (proj.map[mc][c] || 0), 0); return [termEnt(mc), mc, ...proj.cols.map((c) => proj.map[mc][c] || 0), rt] }), ['', 'TOTAL', ...proj.cols.map((c) => proj.marcas.reduce((a, mc) => a + (proj.map[mc][c] || 0), 0)), proj.marcas.reduce((a, mc) => a + proj.cols.reduce((b, c) => b + (proj.map[mc][c] || 0), 0), 0)]]; exportXlsx(aoa, (esOut ? 'Proyeccion_Pagos' : 'Proyeccion_Cobros') + '.xlsx') }
+  const exportarProyeccion = () => {
+    // Escalera por marca/cliente, para una granularidad (mes o semana).
+    const buildEsc = (semanal) => {
+      const b = new Date(); const startMs = Date.UTC(b.getUTCFullYear(), b.getUTCMonth(), 1); const horizonMs = Date.UTC(b.getUTCFullYear(), b.getUTCMonth() + 12, 1)
+      const map = {}; const cuentas = new Set(); let venc = false, post = false, sinF = 0
+      baseRows.forEach((o) => { const d = fechaEfectiva(o); const amt = Math.max(0, amtOf(o) - pagEff(o)); if (amt <= 0.5) return; if (!d) { sinF += amt; return } const t = d.getTime(); let k; if (t < startMs) { k = 'Vencido'; venc = true } else if (t >= horizonMs) { k = 'Posterior'; post = true } else { k = semanal ? lunesISO(d) : ym(d); cuentas.add(k) } const mc = (esOut ? o.Marca : o.Cliente) || '(sin)'; (map[mc] || (map[mc] = {}))[k] = (map[mc][k] || 0) + amt })
+      const cols = [...(venc ? ['Vencido'] : []), ...[...cuentas].sort(), ...(post ? ['Posterior'] : [])]
+      const marcas = Object.keys(map).sort()
+      const head = ['Término', (esOut ? 'Marca' : 'Cliente'), ...cols.map(colLbl), 'Total']
+      const filas = marcas.map((mc) => { const rt = cols.reduce((a, c) => a + (map[mc][c] || 0), 0); return [termEnt(mc), mc, ...cols.map((c) => Math.round(map[mc][c] || 0)), Math.round(rt)] })
+      const totrow = ['', 'TOTAL', ...cols.map((c) => Math.round(marcas.reduce((a, mc) => a + (map[mc][c] || 0), 0))), Math.round(marcas.reduce((a, mc) => a + cols.reduce((x, c) => x + (map[mc][c] || 0), 0), 0))]
+      return [head, ...filas, totrow]
+    }
+    // Detalle por PULSO (cada orden con su fecha/semana/mes de pago y su pendiente).
+    const detHead = ['Orden', 'Status', 'Order Type', 'Temp.', 'Marca', 'Cliente', 'Término', 'XF', (esOut ? 'Costo' : 'Venta'), 'Abonado', 'Pendiente', 'Fecha sugerida', 'Mes', 'Semana']
+    const det = baseRows.map((o) => { const co = amtOf(o), pg = pagEff(o), pend = Math.max(0, co - pg); const d = fechaEfectiva(o); const iso = d ? d.toISOString().slice(0, 10) : ''; return { pend, row: [o.Name, o.Status, o['Order Type'], o.Temporada, o.Marca, o.Cliente, (esOut ? termOf(o.Marca) : termCobOf(o)), fXF(o), Math.round(co), Math.round(pg), Math.round(pend), iso, iso ? mesLbl(ym(d)) : 'Sin fecha', iso ? semLbl(lunesISO(d)) : ''] } }).filter((x) => x.pend > 0.5).sort((a, b) => String(a.row[11]).localeCompare(String(b.row[11]))).map((x) => x.row)
+    // Escalera POR PULSO: cada orden es una fila y su pendiente cae en la columna del mes (o semana) que impacta; abajo el gran total por columna.
+    const buildEscPulso = (semanal) => {
+      const b = new Date(); const startMs = Date.UTC(b.getUTCFullYear(), b.getUTCMonth(), 1); const horizonMs = Date.UTC(b.getUTCFullYear(), b.getUTCMonth() + 12, 1)
+      const items = []; const cuentas = new Set(); let venc = false, post = false, hasSin = false
+      baseRows.forEach((o) => { const amt = Math.max(0, amtOf(o) - pagEff(o)); if (amt <= 0.5) return; const d = fechaEfectiva(o); let k; if (!d) { k = 'Sin fecha'; hasSin = true } else { const t = d.getTime(); if (t < startMs) { k = 'Vencido'; venc = true } else if (t >= horizonMs) { k = 'Posterior'; post = true } else { k = semanal ? lunesISO(d) : ym(d); cuentas.add(k) } } items.push({ o, amt, k, d }) })
+      const cols = [...(venc ? ['Vencido'] : []), ...[...cuentas].sort(), ...(post ? ['Posterior'] : []), ...(hasSin ? ['Sin fecha'] : [])]
+      const head = ['Orden', 'Marca', 'Cliente', 'Término', 'XF', 'Pendiente', ...cols.map(colLbl)]
+      items.sort((a, x) => String(a.o.Marca || '').localeCompare(String(x.o.Marca || '')) || (a.d && x.d ? a.d - x.d : 0))
+      const filas = items.map(({ o, amt, k }) => [o.Name, o.Marca, o.Cliente, (esOut ? termOf(o.Marca) : termCobOf(o)), fXF(o), Math.round(amt), ...cols.map((c) => c === k ? Math.round(amt) : '')])
+      const tot = ['TOTAL', '', '', '', '', Math.round(items.reduce((s, x) => s + x.amt, 0)), ...cols.map((c) => Math.round(items.filter((x) => x.k === c).reduce((s, x) => s + x.amt, 0)))]
+      return [head, ...filas, tot]
+    }
+    exportXlsxMulti([
+      { name: 'Mensual', aoa: buildEsc(false) },
+      { name: 'Semanal', aoa: buildEsc(true) },
+      { name: 'Escalera por pulso (mes)', aoa: buildEscPulso(false) },
+      { name: 'Escalera por pulso (sem)', aoa: buildEscPulso(true) },
+      { name: 'Detalle (pulsos)', aoa: [detHead, ...det] }
+    ], (esOut ? 'Proyeccion_Pagos' : 'Proyeccion_Cobros') + '.xlsx')
+  }
   const exportarFlujo = () => {
     const cols = flujo.cols; const ini = {}, fin = {}; let prev = num(saldoIni)
     cols.forEach((c) => { ini[c] = prev; const net = flujo.sumCol(flujo.ing, c) - flujo.sumCol(flujo.egr, c); fin[c] = prev + net; prev = fin[c] })
@@ -10028,6 +10063,48 @@ function exportXlsx(aoa, nombre) {
   } catch { }
   const wb = XLSX.utils.book_new()
   XLSX.utils.book_append_sheet(wb, ws, 'Datos')
+  XLSX.writeFile(wb, nombre)
+}
+// Aplica el mismo estilo (header teal, bordes tenues, sin cuadrícula) a una hoja.
+function _styleWs(XLSX, aoa) {
+  const ws = XLSX.utils.aoa_to_sheet(aoa)
+  try {
+    if (ws['!ref']) {
+      const range = XLSX.utils.decode_range(ws['!ref']); const ncol = range.e.c + 1
+      const TEAL = '0E7490', DARK = '0B5566', TOTBG = 'EEF2F7', SECBG = 'E8F0FE', FAINT = 'E6E9ED'
+      const bAll = { top: { style: 'thin', color: { rgb: FAINT } }, bottom: { style: 'thin', color: { rgb: FAINT } }, left: { style: 'thin', color: { rgb: FAINT } }, right: { style: 'thin', color: { rgb: FAINT } } }
+      ws['!cols'] = Array.from({ length: ncol }, (_, c) => { let w = c === 0 ? 20 : 11; for (let r = 0; r <= range.e.r; r++) { const v = aoa[r] && aoa[r][c]; const L = (v == null ? 0 : String(v).length) + 2; if (L > w) w = Math.min(44, L) } return { wch: w } })
+      ws['!merges'] = ws['!merges'] || []
+      for (let r = range.s.r; r <= range.e.r; r++) {
+        const rowArr = aoa[r] || []; const label = String(rowArr[0] || '')
+        const nonEmpty = rowArr.filter((x) => x !== '' && x != null).length
+        const isHeader = r === 0
+        const isSection = !isHeader && nonEmpty === 1 && label
+        const isTot = !isHeader && /^(TOTAL|SALDO|RESULTADO|SUBTOTAL)/i.test(label)
+        if (isSection) ws['!merges'].push({ s: { r, c: 0 }, e: { r, c: ncol - 1 } })
+        for (let c = range.s.c; c <= range.e.c; c++) {
+          const addr = XLSX.utils.encode_cell({ r, c }); const cell = ws[addr]; if (!cell) continue
+          const s = { alignment: {}, border: { ...bAll } }
+          if (cell.t === 'n') { cell.z = '#,##0;[Red]-#,##0'; s.alignment.horizontal = 'right' }
+          if (isHeader) { s.font = { bold: true, color: { rgb: 'FFFFFF' } }; s.fill = { patternType: 'solid', fgColor: { rgb: TEAL } }; s.alignment = { horizontal: c === 0 ? 'left' : 'center', vertical: 'center' }; s.border = { ...bAll, bottom: { style: 'medium', color: { rgb: DARK } } } }
+          else if (isSection) { s.font = { bold: true, color: { rgb: '1458B3' } }; s.fill = { patternType: 'solid', fgColor: { rgb: SECBG } }; s.alignment.horizontal = 'left' }
+          else if (isTot) { s.font = { bold: true }; s.fill = { patternType: 'solid', fgColor: { rgb: TOTBG } }; if (c === 0) s.alignment.horizontal = 'left' }
+          else { s.fill = { patternType: 'solid', fgColor: { rgb: 'FFFFFF' } }; if (c === 0) s.alignment.horizontal = 'left' }
+          cell.s = s
+        }
+      }
+      ws['!freeze'] = { xSplit: 0, ySplit: 1 }
+      ws['!sheetViews'] = [{ showGridLines: false }]
+    }
+  } catch { }
+  return ws
+}
+// Exporta un libro con varias hojas: sheets = [{ name, aoa }]
+function exportXlsxMulti(sheets, nombre) {
+  const XLSX = window.XLSX
+  if (!XLSX) { alert('Excel aún se está cargando, intenta de nuevo en un segundo.'); return }
+  const wb = XLSX.utils.book_new()
+  sheets.forEach((sh) => XLSX.utils.book_append_sheet(wb, _styleWs(XLSX, sh.aoa), String(sh.name || 'Hoja').slice(0, 31)))
   XLSX.writeFile(wb, nombre)
 }
 function importXlsx(file, cb) {
