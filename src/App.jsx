@@ -5607,6 +5607,8 @@ function FlujoPiramide() {
 // Todos los order type del tablero de Monday (para los filtros de EBP Evolution).
 const ALL_ORDER_TYPES = ['Pre-Venta', 'PROYECCION', 'Venta de Stock', 'SAMPLES', 'STOCK', 'Compra', 'COMPRA COMPLEMENTARIA', 'COMPRA SAMPLES', 'Freight', 'Consolidacion', 'DESPACHO', 'ALMACENAJE', 'CONSIGNACION', 'MARKETING', 'FALTANTE/ANOMALIA', 'SOBRANTES', 'Credit Note', 'Debit Note', 'Orden x Comisión', 'ZLVTAOFI', 'INVENT. OFICINA', 'DPR', 'DMC', 'X', 'CANCELLED']
 const CASH_PRESET = ['Pre-Venta', 'PROYECCION', 'Venta de Stock', 'SAMPLES', 'STOCK']  // preselección para cash flow (default)
+const CASH_PRESET_U = CASH_PRESET.map((t) => t.toUpperCase())  // Cash Out (Compras por pagar) = órdenes de estos tipos (NO el genérico "Compra")
+const esTipoCompra = (ot) => CASH_PRESET_U.includes(String(ot || '').trim().toUpperCase())
 // Colores de Monday (de las etiquetas del tablero) para pintar Status / Order Type / Logística igual que allá.
 const MON_COL = {
   status: { 'OPEN': '#fdab3d', 'CLOSED': '#00c875', 'CANCELLED': '#df2f4a' },
@@ -5771,7 +5773,7 @@ function CobrosScreen() {
   // Cuotas del modo activo. Nivel=Orden suma a la orden; cualquier movimiento de la entidad suma a la entidad.
   const pagosOrden = (name) => curLog.filter((p) => String(p.Nivel) === 'Orden' && bU(p.Orden) === bU(name)).reduce((a, p) => a + num(p.Monto), 0)
   const pagosEnt = (e) => curLog.filter((p) => bU(p.Entidad) === bU(e)).reduce((a, p) => a + num(p.Monto), 0)
-  const baseRows = esOut ? rows.filter((o) => bU(o['Order Type']) === 'COMPRA') : rows.filter((o) => bU(o['Order Type']) !== 'COMPRA' && num(o.Price) > 0)
+  const baseRows = esOut ? rows.filter((o) => esTipoCompra(o['Order Type'])) : rows.filter((o) => !esTipoCompra(o['Order Type']) && num(o.Price) > 0)
   const amtOf = (o) => num(o[amtField])
   const amtEnt = (e) => baseRows.filter((o) => bU(o[dimField]) === bU(e)).reduce((a, o) => a + amtOf(o), 0)
   const entidades = [...new Set(baseRows.map((o) => String(o[dimField] || '').trim()).filter(Boolean))].sort()
@@ -5798,8 +5800,8 @@ function CobrosScreen() {
     return { map, cols, marcas: Object.keys(map).sort(), sinFecha }
   })()
   // ===== Flujo de fondos proyectado (combina Cash In = ingresos y Cash Out = egresos), mes a mes con saldo arrastrado =====
-  const rowsOut = rows.filter((o) => bU(o['Order Type']) === 'COMPRA')
-  const rowsIn = rows.filter((o) => bU(o['Order Type']) !== 'COMPRA' && num(o['Price']) > 0)
+  const rowsOut = rows.filter((o) => esTipoCompra(o['Order Type']))
+  const rowsIn = rows.filter((o) => !esTipoCompra(o['Order Type']) && num(o['Price']) > 0)
   const pagOrdenLog = (name, log) => log.filter((p) => String(p.Nivel) === 'Orden' && bU(p.Orden) === bU(name)).reduce((a, p) => a + num(p.Monto), 0)
   const dueDateM = (o, out) => { const base = aDate(o['Customer XFD']); if (!base) return null; const d = new Date(base.getTime()); d.setUTCDate(d.getUTCDate() + (out ? parseDias(termOf(o['Marca'])) : parseDias(o['Termino']))); return d }
   const pendM = (o, out) => { const amt = num(out ? o['Cost'] : o['Price']); const flag = out ? bU(o['Pago Enviado']) === 'YES' : bU(o['Pago Recibido']) === 'YES'; return Math.max(0, amt - (flag ? amt : pagOrdenLog(o.Name, out ? logOut : logIn))) }
@@ -6082,8 +6084,8 @@ function FlujoScreen() {
   const ym = (d) => d ? d.toISOString().slice(0, 7) : ''
   const mesLbl = (k) => { const [y, m] = k.split('-'); const nm = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic']; return nm[parseInt(m, 10) - 1] + ' ' + y }
   const colLbl = (k) => (k === 'Vencido' || k === 'Posterior' || k === 'Sin fecha') ? k : mesLbl(k)
-  const rowsOut = rows.filter((o) => bU(o['Order Type']) === 'COMPRA')
-  const rowsIn = rows.filter((o) => bU(o['Order Type']) !== 'COMPRA' && num(o['Price']) > 0)
+  const rowsOut = rows.filter((o) => esTipoCompra(o['Order Type']))
+  const rowsIn = rows.filter((o) => !esTipoCompra(o['Order Type']) && num(o['Price']) > 0)
   const pagOrdenLog = (name, log) => log.filter((p) => String(p.Nivel) === 'Orden' && bU(p.Orden) === bU(name)).reduce((a, p) => a + num(p.Monto), 0)
   const dueDateM = (o, out) => { const base = aDate(o['Customer XFD']); if (!base) return null; const d = new Date(base.getTime()); d.setUTCDate(d.getUTCDate() + (out ? parseDias(termOf(o['Marca'])) : parseDias(o['Termino']))); return d }
   const pendM = (o, out) => { const amt = num(out ? o['Cost'] : o['Price']); const flag = out ? bU(o['Pago Enviado']) === 'YES' : bU(o['Pago Recibido']) === 'YES'; return Math.max(0, amt - (flag ? amt : pagOrdenLog(o.Name, out ? logOut : logIn))) }
