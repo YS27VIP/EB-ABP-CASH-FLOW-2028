@@ -5608,7 +5608,7 @@ function FlujoPiramide() {
 const ALL_ORDER_TYPES = ['Pre-Venta', 'PROYECCION', 'Venta de Stock', 'SAMPLES', 'STOCK', 'Compra', 'COMPRA COMPLEMENTARIA', 'COMPRA SAMPLES', 'Freight', 'Consolidacion', 'DESPACHO', 'ALMACENAJE', 'CONSIGNACION', 'MARKETING', 'FALTANTE/ANOMALIA', 'SOBRANTES', 'Credit Note', 'Debit Note', 'Orden x Comisión', 'ZLVTAOFI', 'INVENT. OFICINA', 'DPR', 'DMC', 'X', 'CANCELLED']
 const CASH_PRESET = ['Pre-Venta', 'PROYECCION', 'Venta de Stock', 'SAMPLES', 'STOCK']  // preselección para cash flow (default)
 const CASH_PRESET_U = CASH_PRESET.map((t) => t.toUpperCase())  // Cash Out (Compras por pagar) = órdenes de estos tipos (NO el genérico "Compra")
-const esTipoCompra = (ot) => CASH_PRESET_U.includes(String(ot || '').trim().toUpperCase())
+const esTipoCompra = (ot) => { const u = String(ot || '').trim().toUpperCase(); return u === 'COMPRA' || CASH_PRESET_U.includes(u) }
 // Colores de Monday (de las etiquetas del tablero) para pintar Status / Order Type / Logística igual que allá.
 const MON_COL = {
   status: { 'OPEN': '#fdab3d', 'CLOSED': '#00c875', 'CANCELLED': '#df2f4a' },
@@ -5912,7 +5912,7 @@ function CobrosScreen() {
         <div className="spacer"></div>
         <button className="btn" onClick={() => setVista('planilla')} style={vista === 'planilla' ? { background: '#374151', color: '#fff' } : {}}>Planilla</button>
         <button className="btn" onClick={() => setVista('reporte')} style={vista === 'reporte' ? { background: '#374151', color: '#fff' } : {}}>📊 Reporte</button>
-        <button className="btn" onClick={() => (vista === 'reporte' ? exportarReporte() : vista === 'proyeccion' ? exportarProyeccion() : exportarPlanilla())} title="Descarga a Excel la vista actual (Planilla / Reporte / Proyección)">⬇ Excel</button>
+        <button className="btn" onClick={() => (vista === 'reporte' ? exportarReporte() : vista === 'proyeccion' ? exportarProyeccion() : exportarPlanilla())} title="Descarga a Excel la vista actual (Planilla / Reporte / Proyección)" style={{ background: '#217346', color: '#fff', borderColor: '#1a5c38', fontWeight: 700 }}>⬇ Excel</button>
         <button className="btn" onClick={() => setVista('proyeccion')} style={vista === 'proyeccion' ? { background: '#374151', color: '#fff' } : {}}>📅 {esOut ? 'Proyección de pago' : 'Proyección de cobro'}</button>
         <button className="btn" disabled={upd} onClick={actualizar} title="Trae de Monday las órdenes abiertas (referencia). No toca lo registrado.">{upd ? 'Actualizando…' : '🔄 Actualizar desde Monday'}</button>
         {esOut && <button className="btn primary" disabled={saving || !hayTermEdits} onClick={guardar} title="Guarda los términos de pago por marca">{saving ? 'Guardando…' : '💾 Guardar términos'}</button>}
