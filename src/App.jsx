@@ -5606,7 +5606,7 @@ function FlujoPiramide() {
 /* ===== GUÍA POR ROL: mapa de dónde llena cada quién (solo Energy Brands) ===== */
 // Todos los order type del tablero de Monday (para los filtros de EBP Evolution).
 const ALL_ORDER_TYPES = ['Pre-Venta', 'PROYECCION', 'Venta de Stock', 'SAMPLES', 'STOCK', 'Compra', 'COMPRA COMPLEMENTARIA', 'COMPRA SAMPLES', 'Freight', 'Consolidacion', 'DESPACHO', 'ALMACENAJE', 'CONSIGNACION', 'MARKETING', 'FALTANTE/ANOMALIA', 'SOBRANTES', 'Credit Note', 'Debit Note', 'Orden x Comisión', 'ZLVTAOFI', 'INVENT. OFICINA', 'DPR', 'DMC', 'X', 'CANCELLED']
-const CASH_PRESET = ['Pre-Venta', 'PROYECCION', 'Venta de Stock', 'SAMPLES']  // preselección para cash flow
+const CASH_PRESET = ['Pre-Venta', 'PROYECCION', 'Venta de Stock', 'SAMPLES', 'STOCK']  // preselección para cash flow (default)
 // Colores de Monday (de las etiquetas del tablero) para pintar Status / Order Type / Logística igual que allá.
 const MON_COL = {
   status: { 'OPEN': '#fdab3d', 'CLOSED': '#00c875', 'CANCELLED': '#df2f4a' },
@@ -6228,7 +6228,7 @@ function EbpEvolutionScreen({ empresa, sbus }) {
   const [rows, setRows] = useState([]); const [load, setLoad] = useState(true); const [err, setErr] = useState(null); const [stamp, setStamp] = useState('')
   const [verDetalle, setVerDetalle] = useState(false); const [verCambios, setVerCambios] = useState(false)
   const [selMarca, setSelMarca] = useState(() => new Set()); const [selTemp, setSelTemp] = useState(() => new Set()); const [selStat, setSelStat] = useState(() => new Set()); const [buscar, setBuscar] = useState(''); const [inited, setInited] = useState(false)
-  const [selTipo, setSelTipo] = useState(() => new Set(ALL_ORDER_TYPES))
+  const [selTipo, setSelTipo] = useState(() => new Set(CASH_PRESET)) // default = preselección cash flow (Pre-Venta, PROYECCION, Venta de Stock, SAMPLES, STOCK)
   const [selVia, setSelVia] = useState(() => new Set(['TAHO', 'MARKAI', 'INTERGLOBAL', 'OTROS']))
   const [expKey, setExpKey] = useState(null)
   const cargar = async () => {
@@ -6269,7 +6269,7 @@ function EbpEvolutionScreen({ empresa, sbus }) {
   const temps = [...new Set(rows.map((r) => r.tempC).filter(Boolean))].sort()
   const estados = [...new Set(rows.map((r) => r.status).filter(Boolean))].sort()
   const hayTipo = rows.some((r) => r.tipo)
-  // Al cargar los datos por primera vez, marca todo (marca/temporada/estatus). Order Type ya arranca con todos marcados.
+  // Al cargar los datos por primera vez, marca todo (marca/temporada/estatus). Order Type arranca con la preselección de cash flow (CASH_PRESET) por defecto.
   useEffect(() => { if (!inited && rows.length) { setSelMarca(new Set(marcas)); setSelTemp(new Set(temps)); setSelStat(new Set(estados)); setInited(true) } }, [rows])
   // Mientras no esté inicializado, no filtra (muestra todo). Order Type se ignora si los datos aún no traen la columna.
   const inSel = (s, v) => !inited ? true : s.has(v)
@@ -6317,7 +6317,7 @@ function EbpEvolutionScreen({ empresa, sbus }) {
           <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start', flexWrap: 'wrap' }}>
             <div style={{ fontWeight: 800, fontSize: 12, color: '#0e7490', textTransform: 'uppercase', letterSpacing: .4, alignSelf: 'center' }}>🔎 Filtros</div>
             <FiltroGrupo titulo="Order type" items={ALL_ORDER_TYPES} sel={selTipo} setSel={setSelTipo} color="#0e7490" cols={160}
-              extra={<button className="seg" style={{ fontSize: 11, padding: '2px 9px', background: '#0e7490', color: '#fff', borderColor: '#0e7490', fontWeight: 700 }} title="Deja marcados solo los tipos que entran al cash flow: Preventa, Proyección, Venta de Stock y Muestras." onClick={() => setSelTipo(new Set(CASH_PRESET))}>💧 Preselección cash flow</button>} />
+              extra={<button className="seg" style={{ fontSize: 11, padding: '2px 9px', background: '#0e7490', color: '#fff', borderColor: '#0e7490', fontWeight: 700 }} title="Deja marcados solo los tipos que entran al cash flow: Pre-Venta, PROYECCION, Venta de Stock, SAMPLES y STOCK." onClick={() => setSelTipo(new Set(CASH_PRESET))}>💧 Preselección cash flow</button>} />
             <FiltroGrupo titulo="Marca" items={marcas} sel={selMarca} setSel={setSelMarca} color="#7c3aed" cols={120} />
             <FiltroGrupo titulo="Temporada" items={temps} sel={selTemp} setSel={setSelTemp} color="#b45309" cols={90} />
             <FiltroGrupo titulo="Estatus" items={estados} sel={selStat} setSel={setSelStat} color="#15803d" cols={100} />
