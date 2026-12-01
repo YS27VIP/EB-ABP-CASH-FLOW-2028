@@ -128,3 +128,10 @@ td.yl.proyl{color:var(--odoo)}
 tr.proy2028 td{background:#f5f0f6}
 tr.proy2028 td.tot{color:var(--odoo)}
 select optgroup{font-weight:700}
+
+/* Tabla Cash Out / Cash In compacta: columnas angostas para ver más de un vistazo */
+table.compact th, table.compact td{padding:3px 6px !important;font-size:11px}
+table.compact td.l, table.compact th.l{white-space:nowrap;text-overflow:ellipsis;overflow:hidden;max-width:160px}
+table.compact td.cell{padding:1px !important}
+table.compact td.cell input{width:52px;padding:3px 4px}
+table.compact select{font-size:10px;padding:2px 4px}
