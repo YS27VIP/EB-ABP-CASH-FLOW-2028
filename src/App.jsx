@@ -5991,13 +5991,23 @@ function CobrosScreen() {
     const buildEscTermino = (semanal) => {
       const b = new Date(); const startMs = Date.UTC(b.getUTCFullYear(), b.getUTCMonth(), 1); const horizonMs = Date.UTC(b.getUTCFullYear(), b.getUTCMonth() + 12, 1)
       const map = {}; const dias = {}; const cuentas = new Set(); let venc = false, post = false, hasSin = false
-      baseRows.forEach((o) => { const amt = Math.max(0, amtOf(o) - pagEff(o)); if (amt <= 0.5) return; const nd = esOut ? parseDias(termOf(o.Marca)) : parseDias(termCobOf(o)); const lbl = nd === 0 ? 'Contado' : (nd + ' días'); dias[lbl] = nd; const d = fechaEfectiva(o); let k; if (!d) { k = 'Sin fecha'; hasSin = true } else { const t = d.getTime(); if (t < startMs) { k = 'Vencido'; venc = true } else if (t >= horizonMs) { k = 'Posterior'; post = true } else { k = semanal ? lunesISO(d) : ym(d); cuentas.add(k) } } (map[lbl] || (map[lbl] = {}))[k] = (map[lbl][k] || 0) + amt })
+      baseRows.forEach((o) => { const amt = Math.max(0, amtOf(o) - pagEff(o)); if (amt <= 0.5) return; const nd = esOut ? parseDias(termOf(o.Marca)) : parseDias(termCobOf(o)); const lbl = nd === 0 ? 'Contado' : (nd + ' días'); dias[lbl] = nd; const d = fechaEfectiva(o); let k; if (!d) { k = 'Sin fecha'; hasSin = true } else { const t = d.getTime(); if (t < startMs) { k = 'Vencido'; venc = true } else if (t >= horizonMs) { k = 'Posterior'; post = true } else { k = semanal ? lunesISO(d) : ym(d); cuentas.add(k) } } const cli = (esOut ? o.Marca : o.Cliente) || '(sin)'; const mt = map[lbl] || (map[lbl] = { _t: {}, cli: {} }); mt._t[k] = (mt._t[k] || 0) + amt; const mc = mt.cli[cli] || (mt.cli[cli] = { _c: {}, ords: [] }); mc._c[k] = (mc._c[k] || 0) + amt; mc.ords.push({ name: o.Name, k, amt, cli: o.Cliente || '', marca: o.Marca || '' }) })
       const cols = [...(venc ? ['Vencido'] : []), ...[...cuentas].sort(), ...(post ? ['Posterior'] : []), ...(hasSin ? ['Sin fecha'] : [])]
       const terms = Object.keys(map).sort((a, x) => (dias[a] || 0) - (dias[x] || 0))
-      const head = ['Término', ...cols.map(colLbl), 'Total']
-      const filas = terms.map((tl) => { const rt = cols.reduce((a, c) => a + (map[tl][c] || 0), 0); return [tl, ...cols.map((c) => Math.round(map[tl][c] || 0)), Math.round(rt)] })
-      const totr = ['TOTAL', ...cols.map((c) => Math.round(terms.reduce((a, tl) => a + (map[tl][c] || 0), 0))), Math.round(terms.reduce((a, tl) => a + cols.reduce((x, c) => x + (map[tl][c] || 0), 0), 0))]
-      return [head, ...filas, totr]
+      const head = [esOut ? 'Término / Marca / Orden' : 'Término / Cliente / Orden', ...cols.map(colLbl), 'Total']
+      const aoa = [head]; const meta = [{ level: 0 }]
+      const totCli = (cc) => cols.reduce((a, c) => a + (cc[c] || 0), 0)
+      terms.forEach((tl) => {
+        const t = map[tl]._t; const rt = cols.reduce((a, c) => a + (t[c] || 0), 0)
+        aoa.push([tl, ...cols.map((c) => Math.round(t[c] || 0)), Math.round(rt)]); meta.push({ level: 0 })
+        const clientes = Object.keys(map[tl].cli).sort((a, x) => totCli(map[tl].cli[x]._c) - totCli(map[tl].cli[a]._c))
+        clientes.forEach((cl) => {
+          const node = map[tl].cli[cl]; aoa.push(['   ▸ ' + cl, ...cols.map((c) => Math.round(node._c[c] || 0)), Math.round(totCli(node._c))]); meta.push({ level: 1, hidden: true })
+          node.ords.sort((a, x) => x.amt - a.amt).forEach((od) => { aoa.push(['        • ' + od.name + (esOut && od.cli ? ' · ' + od.cli : ''), ...cols.map((c) => c === od.k ? Math.round(od.amt) : ''), Math.round(od.amt)]); meta.push({ level: 2, hidden: true }) })
+        })
+      })
+      aoa.push(['TOTAL', ...cols.map((c) => Math.round(terms.reduce((a, tl) => a + (map[tl]._t[c] || 0), 0))), Math.round(terms.reduce((a, tl) => a + cols.reduce((x, c) => x + (map[tl]._t[c] || 0), 0), 0))]); meta.push({ level: 0 })
+      return { aoa, meta }
     }
     // 5) Detalle por pulso
     const detHead = ['Orden', 'Status', 'Order Type', 'Temp.', 'Marca', 'Cliente', 'Término', 'XF', (esOut ? 'Costo' : 'Venta'), 'Abonado', 'Pendiente', 'Fecha sugerida', 'Mes', 'Semana']
@@ -6014,8 +6024,8 @@ function CobrosScreen() {
       { name: 'Reporte x ' + entLbl, aoa: [repHead, ...repFilas, repTot] },
       { name: 'Proy. Mensual', aoa: buildEsc(false) },
       { name: 'Proy. Semanal', aoa: buildEsc(true) },
-      { name: 'Escalera x término (mes)', aoa: buildEscTermino(false) },
-      { name: 'Escalera x término (sem)', aoa: buildEscTermino(true) },
+      (() => { const e = buildEscTermino(false); return { name: 'Escalera x término (mes)', aoa: e.aoa, rows: e.meta } })(),
+      (() => { const e = buildEscTermino(true); return { name: 'Escalera x término (sem)', aoa: e.aoa, rows: e.meta } })(),
       { name: 'Escalera pulso (mes)', aoa: buildEscPulso(false) },
       { name: 'Escalera pulso (sem)', aoa: buildEscPulso(true) },
       { name: 'Detalle (pulsos)', aoa: [detHead, ...det] },
@@ -10181,7 +10191,11 @@ function exportXlsxMulti(sheets, nombre, opts) {
   const XLSX = window.XLSX
   if (!XLSX) { alert('Excel aún se está cargando, intenta de nuevo en un segundo.'); return }
   const wb = XLSX.utils.book_new()
-  sheets.forEach((sh) => XLSX.utils.book_append_sheet(wb, _styleWs(XLSX, sh.aoa, { headRgb: (opts && opts.headRgb), moneyAll: /^(proy|escalera)/i.test(String(sh.name || '')) }), String(sh.name || 'Hoja').slice(0, 31)))
+  sheets.forEach((sh) => {
+    const ws = _styleWs(XLSX, sh.aoa, { headRgb: (opts && opts.headRgb), moneyAll: /^(proy|escalera)/i.test(String(sh.name || '')) })
+    if (sh.rows && sh.rows.length) { ws['!rows'] = sh.rows.map((m) => ({ level: m.level || 0, hidden: !!m.hidden })); ws['!outline'] = { above: true } }
+    XLSX.utils.book_append_sheet(wb, ws, String(sh.name || 'Hoja').slice(0, 31))
+  })
   XLSX.writeFile(wb, nombre)
 }
 function importXlsx(file, cb) {
