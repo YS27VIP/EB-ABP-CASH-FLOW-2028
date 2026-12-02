@@ -6077,6 +6077,8 @@ function CobrosScreen() {
             {menuFil('temp', 'Temporada', '#b45309', optTemp, fTemp, setFTemp)}
             {menuFil('stat', 'Status', '#15803d', optStat, fStat, setFStat)}
             {nFiltAct > 0 && <button className="seg" style={{ fontSize: 10, padding: '2px 8px', color: '#b91c1c', borderColor: '#fecaca' }} title="Quitar todos los filtros" onClick={() => { setFMarca(new Set(optMarca)); setFTemp(new Set(optTemp)); setFStat(new Set(optStat)); setFOpen(null) }}>✕ limpiar filtros</button>}
+            <div className="spacer"></div>
+            <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="🔍 buscar marca, cliente u orden…" style={{ minWidth: 220 }} />
           </div>
           <div className="sub no-ayuda" style={{ fontWeight: 700, marginBottom: 6 }}>{esOut ? '➕ Registrar pago a proveedor' : '➕ Registrar cobro de cliente'}</div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'flex-end' }}>
@@ -6105,7 +6107,8 @@ function CobrosScreen() {
                   <span style={{ fontSize: 12, color: pend > 0.5 ? '#c0392b' : '#2e7d32' }}>Pendiente: <b>{money(pend)}</b></span>
                   {pagada && <span style={{ color: '#2e7d32', fontWeight: 800, fontSize: 12 }}>✓ {esOut ? 'Pagada' : 'Cobrada'}</span>}
                   <div style={{ flex: 1 }}></div>
-                  <button className="seg" style={{ fontSize: 10, padding: '2px 8px' }} title="Rellenar el monto con el saldo exacto" onClick={() => setForm((f) => ({ ...f, monto: String(Math.round(pend)) }))}>💵 abonar todo ({money(pend)})</button>
+                  {pend > 0.5 && <button className="seg" style={{ fontSize: 10, padding: '2px 8px' }} title="Rellenar el monto con el saldo exacto" onClick={() => setForm((f) => ({ ...f, monto: String(Math.round(pend)) }))}>💵 abonar todo ({money(pend)})</button>}
+                  <button className="seg" style={{ fontSize: 11, padding: '2px 9px', color: '#64748b', fontWeight: 700 }} title="Cerrar esta ficha (no registrar nada)" onClick={() => setForm((f) => ({ ...f, orden: '', monto: '' }))}>✕ cerrar</button>
                 </div>
                 <div style={{ display: 'flex', gap: 0, overflowX: 'auto', padding: '4px 4px 8px' }}>
                   {cells.map(([k, v], i) => <div key={i} style={{ flex: '0 0 auto', minWidth: 96, padding: '6px 12px', borderRight: '1px solid #eef1f4' }}><div style={{ fontSize: 9.5, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: .3, fontWeight: 700, whiteSpace: 'nowrap' }}>{k}</div><div style={{ fontSize: 12, fontWeight: 700, whiteSpace: 'nowrap' }}>{v}</div></div>)}
@@ -6127,11 +6130,6 @@ function CobrosScreen() {
         </div>}
 
         <div style={{ borderTop: '1px solid var(--line)', marginTop: 12, paddingTop: 10 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 8 }}>
-            <span className="unit no-ayuda" style={{ color: 'var(--muted)', fontWeight: 600 }}>{fmt(filtered.length)}{filtered.length !== baseRows.length ? ' de ' + fmt(baseRows.length) : ''} órdenes</span>
-            <div className="spacer"></div>
-            <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="🔍 buscar marca, cliente u orden…" style={{ minWidth: 220 }} />
-          </div>
           <div className="sub no-ayuda" style={{ color: 'var(--muted)', fontSize: 11, marginBottom: 8, background: '#f7f9fb', border: '1px solid var(--line)', borderRadius: 6, padding: '6px 10px' }}>ℹ️ Una orden queda <b style={{ color: '#2e7d32' }}>{esOut ? 'Pagada' : 'Cobrada'}</b> cuando {esOut ? <>en Monday <b>Payment Sent = YES</b></> : <>en Monday <b>Payment Received = YES</b></>} (se toma el pago completo), o cuando la suma de {esOut ? 'pagos' : 'cobros'} registrados aquí cubre el {esOut ? 'costo' : 'monto'}. <b>Pendiente</b> = {esOut ? 'Costo' : 'Venta'} − {esOut ? 'pagado' : 'cobrado'}; si es ≤ 0 → {esOut ? 'Pagada' : 'Cobrada'}.</div>
           {esOut && <div className="note" style={{ margin: '0 0 8px' }}><b>¿Qué fecha usa la escalera para cada pulso?</b> (en orden de prioridad):<br />1️⃣ ¿Pusiste una <b>Semana programada de pago</b> a mano? → usa esa semana (gana siempre, la ves en verde con “✓ tú”). Se guarda en el Google Sheet (<b>Config_SemanaPago</b>), así que todos tus compañeros ven la última semana que alguien colocó.<br />2️⃣ Si la dejas en “— sin semana —” → usa el <b>Pago sugerido</b> = <b>XF + término de la marca</b>. A las marcas se les paga contra entrega, por eso la base es el <b>XF</b> (no el ETA).<br />3️⃣ Si la orden <b>no tiene XF</b> → cae en <b>“Sin fecha”</b> (se ve en rojo) y no entra en ninguna semana hasta que le pongas la semana a mano.</div>}
           {!esOut && <div className="note" style={{ margin: '0 0 8px' }}><b>¿Qué fecha usa la escalera de cobro para cada pulso?</b> El Cash In se divide en dos bloques:<br />🧾 <b>FACTURADO</b> (ya tiene fecha de factura · CI Date): el cobro se calcula como <b>fecha de factura (CI Date) + término del cliente</b>. Aquí la antigüedad / vencimiento se mide desde el <b>CI Date</b>, no desde el XF ni el ETA.<br />🚚 <b>POR FACTURAR</b> (en tránsito, aún sin factura): como todavía no hay factura, se estima con <b>ETA + 45 días de tránsito (llegada a Panamá) + término del cliente</b>. Si la orden aún no tiene ETA, se usa el <b>XF</b> en su lugar.<br />Una orden pasa de “Por facturar” a “Facturado” automáticamente en cuanto Monday le pone la fecha en <b>CI Date</b>. Si no hay ni CI Date, ni ETA, ni XF → cae en <b>“Sin fecha”</b>.</div>}
