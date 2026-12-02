@@ -113,6 +113,11 @@ tr.sep td{height:12px;background:transparent;border:none}
 /* Tablas de Ventas con columnas fijas para que los meses coincidan entre bloques */
 table.vfix{table-layout:fixed;width:1168px}
 table.vfix td.l,table.vfix th.l{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* Encabezado fijo (sticky) al bajar en las tablas de Cash In/Out. Dos filas de header: grupo (arriba) + columnas. */
+.tablewrap table.stickyhead thead th{position:sticky;background:#eef2f7;z-index:4}
+.tablewrap table.stickyhead thead tr:first-child th{top:0;z-index:5}
+.tablewrap table.stickyhead thead tr:nth-child(2) th{top:25px}
+.tablewrap table.stickyhead thead tr:first-child th:first-child,.tablewrap table.stickyhead thead tr:nth-child(2) th:first-child{z-index:7}
 /* Costos logísticos: líneas internas entre filas casi invisibles (la separación la da el color de letra por grupo). */
 table.logcost-tbl td{border-bottom-color:#f6f8fb}
 table.logcost-tbl tr.grandrow td{border-bottom-color:var(--line)}
