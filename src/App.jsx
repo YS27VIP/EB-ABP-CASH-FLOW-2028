@@ -6002,8 +6002,8 @@ function CobrosScreen() {
         aoa.push([tl, ...cols.map((c) => Math.round(t[c] || 0)), Math.round(rt)]); meta.push({ level: 0 })
         const clientes = Object.keys(map[tl].cli).sort((a, x) => totCli(map[tl].cli[x]._c) - totCli(map[tl].cli[a]._c))
         clientes.forEach((cl) => {
-          const node = map[tl].cli[cl]; aoa.push(['   ▸ ' + cl, ...cols.map((c) => Math.round(node._c[c] || 0)), Math.round(totCli(node._c))]); meta.push({ level: 1, hidden: true })
-          node.ords.sort((a, x) => x.amt - a.amt).forEach((od) => { aoa.push(['        • ' + od.name + (esOut && od.cli ? ' · ' + od.cli : ''), ...cols.map((c) => c === od.k ? Math.round(od.amt) : ''), Math.round(od.amt)]); meta.push({ level: 2, hidden: true }) })
+          const node = map[tl].cli[cl]; aoa.push(['   ▸ ' + cl, ...cols.map((c) => Math.round(node._c[c] || 0)), Math.round(totCli(node._c))]); meta.push({ level: 1, hidden: false })
+          node.ords.sort((a, x) => x.amt - a.amt).forEach((od) => { const extra = [od.cli ? 'Cliente: ' + od.cli : '', esOut && od.marca ? 'Marca: ' + od.marca : ''].filter(Boolean).join(' · '); aoa.push(['        • ' + od.name + (extra ? '  (' + extra + ')' : ''), ...cols.map((c) => c === od.k ? Math.round(od.amt) : ''), Math.round(od.amt)]); meta.push({ level: 2, hidden: true }) })
         })
       })
       aoa.push(['TOTAL', ...cols.map((c) => Math.round(terms.reduce((a, tl) => a + (map[tl]._t[c] || 0), 0))), Math.round(terms.reduce((a, tl) => a + cols.reduce((x, c) => x + (map[tl]._t[c] || 0), 0), 0))]); meta.push({ level: 0 })
@@ -10152,7 +10152,7 @@ function exportXlsx(aoa, nombre, opts) {
 // Detecta si el encabezado de una columna es dinero (para ponerle el signo $). Excluye fechas, unidades, días, términos, etc.
 function _esMoneyHdr(h) { const s = String(h || '').toLowerCase(); if (!s) return false; if (/unid|d[ií]as|[oó]rden|semana|fecha|t[eé]rmino|plazo|estado|status|sugerido|factur|temp|xf|eta|order type/.test(s)) return false; return /costo|venta|precio|price|cost|abonad|saldo|pendiente|vencido|monto|cobr|pagad|abono|total|importe|\bplan\b|\breal\b/.test(s) }
 function _styleWs(XLSX, aoa, opts) {
-  opts = opts || {}; const HEAD = opts.headRgb || '0E7490'; const moneyAll = !!opts.moneyAll
+  opts = opts || {}; const HEAD = opts.headRgb || '0E7490'; const moneyAll = !!opts.moneyAll; const levels = opts.levels || null
   const ws = XLSX.utils.aoa_to_sheet(aoa)
   try {
     if (ws['!ref']) {
@@ -10173,9 +10173,13 @@ function _styleWs(XLSX, aoa, opts) {
           const addr = XLSX.utils.encode_cell({ r, c }); const cell = ws[addr]; if (!cell) continue
           const s = { alignment: {}, border: { ...bAll } }
           if (cell.t === 'n') { cell.z = moneyCol[c] ? '"$"#,##0;[Red]-"$"#,##0' : '#,##0;[Red]-#,##0'; s.alignment.horizontal = 'right' }
+          const lvl = levels && levels[r] ? (levels[r].level || 0) : null
           if (isHeader) { s.font = { bold: true, color: { rgb: 'FFFFFF' } }; s.fill = { patternType: 'solid', fgColor: { rgb: HEAD } }; s.alignment = { horizontal: c === 0 ? 'left' : 'center', vertical: 'center' }; s.border = { ...bAll, bottom: { style: 'medium', color: { rgb: DARK } } } }
           else if (isSection) { s.font = { bold: true, color: { rgb: '1458B3' } }; s.fill = { patternType: 'solid', fgColor: { rgb: SECBG } }; s.alignment.horizontal = 'left' }
           else if (isTot) { s.font = { bold: true }; s.fill = { patternType: 'solid', fgColor: { rgb: TOTBG } }; if (c === 0) s.alignment.horizontal = 'left' }
+          else if (lvl === 0) { s.font = { bold: true, color: { rgb: '1F3B57' } }; s.fill = { patternType: 'solid', fgColor: { rgb: 'D6E4F0' } }; if (c === 0) s.alignment.horizontal = 'left' }
+          else if (lvl === 1) { s.font = { bold: true, color: { rgb: '334155' } }; s.fill = { patternType: 'solid', fgColor: { rgb: 'EEF4FA' } }; if (c === 0) s.alignment.horizontal = 'left' }
+          else if (lvl === 2) { s.font = { color: { rgb: '6B7280' } }; s.fill = { patternType: 'solid', fgColor: { rgb: 'FFFFFF' } }; if (c === 0) s.alignment.horizontal = 'left' }
           else { s.fill = { patternType: 'solid', fgColor: { rgb: 'FFFFFF' } }; if (c === 0) s.alignment.horizontal = 'left' }
           cell.s = s
         }
@@ -10192,7 +10196,7 @@ function exportXlsxMulti(sheets, nombre, opts) {
   if (!XLSX) { alert('Excel aún se está cargando, intenta de nuevo en un segundo.'); return }
   const wb = XLSX.utils.book_new()
   sheets.forEach((sh) => {
-    const ws = _styleWs(XLSX, sh.aoa, { headRgb: (opts && opts.headRgb), moneyAll: /^(proy|escalera)/i.test(String(sh.name || '')) })
+    const ws = _styleWs(XLSX, sh.aoa, { headRgb: (opts && opts.headRgb), moneyAll: /^(proy|escalera)/i.test(String(sh.name || '')), levels: sh.rows || null })
     if (sh.rows && sh.rows.length) { ws['!rows'] = sh.rows.map((m) => ({ level: m.level || 0, hidden: !!m.hidden })); ws['!outline'] = { above: true } }
     XLSX.utils.book_append_sheet(wb, ws, String(sh.name || 'Hoja').slice(0, 31))
   })
