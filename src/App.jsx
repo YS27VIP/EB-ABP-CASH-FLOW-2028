@@ -5906,7 +5906,7 @@ function CobrosScreen() {
   const tot = repData.reduce((a, r) => ({ costo: a.costo + r.costo, pagado: a.pagado + r.pagado, pend: a.pend + r.pend }), { costo: 0, pagado: 0, pend: 0 })
   const pref = esOut ? 'CashOut' : 'CashIn'
   const exportarReporte = () => {
-    if (repNivel === 'ent') { const aoa = [[entLbl, 'Término', 'Órdenes', amtLbl, verbo, 'Pendiente', ...(!esOut ? ['Fuera de plazo'] : []), 'Estado'], ...filEstado(repEnt).map((r) => [r.ent, r.termino, r.ordenes, r.costo, r.pagado, r.pend, ...(!esOut ? [r.vencido || 0] : []), r.estado]), ['TOTAL', '', '', tot.costo, tot.pagado, tot.pend, ...(!esOut ? [filEstado(repEnt).reduce((a, r) => a + (r.vencido || 0), 0)] : []), '']]; exportXlsx(aoa, pref + '_por_' + entLbl + '.xlsx') }
+    if (repNivel === 'ent') { const aoa = [[entLbl, 'Término', 'Órdenes', amtLbl, verbo, 'Pendiente', ...(!esOut ? ['Vencido por cobrar'] : []), 'Estado'], ...filEstado(repEnt).map((r) => [r.ent, r.termino, r.ordenes, r.costo, r.pagado, r.pend, ...(!esOut ? [r.vencido || 0] : []), r.estado]), ['TOTAL', '', '', tot.costo, tot.pagado, tot.pend, ...(!esOut ? [filEstado(repEnt).reduce((a, r) => a + (r.vencido || 0), 0)] : []), '']]; exportXlsx(aoa, pref + '_por_' + entLbl + '.xlsx') }
     else { const aoa = [['Orden', 'Marca', 'Cliente', amtLbl, verbo, 'Pendiente', 'Estado', ...(!esOut ? ['Días', 'Plazo'] : [])], ...filEstado(repOrden).map((r) => [r.name, r.marca, r.cliente, r.costo, r.pagado, r.pend, r.estado, ...(!esOut ? [r.dias == null ? '' : r.dias, r.plazo] : [])]), ['TOTAL', '', '', tot.costo, tot.pagado, tot.pend, '']]; exportXlsx(aoa, pref + '_por_orden.xlsx') }
   }
   const exportarProyeccion = () => {
@@ -5980,7 +5980,7 @@ function CobrosScreen() {
       : ['Orden', 'Status', 'Order Type', 'Temp.', 'Marca', 'Cliente', 'Unid.', 'Costo total', 'Venta total', 'XF', 'ETA', 'Por cobrar', 'Término cobro', 'Fecha factura (CI Date)', 'Cobro sugerido', 'Cobrado', 'Pendiente', 'Estado', 'Días', 'Plazo', 'Facturado']
     const planFilas = filtered.map((o) => { const pg = pagEff(o), co = amtOf(o), pend = co - pg, est = pend <= 0.5 ? okEst : 'Pendiente'; if (esOut) { const d = pagoSugerido(o); return [o.Name, o.Status, o['Order Type'], o.Temporada, o.Marca, o.Cliente, num(o.Units), num(o.Cost), num(o.Price), fXF(o), co, termOf(o.Marca), d ? d.toISOString().slice(0, 10) : '', semLbl(semOf(o)), pg, pend, est, fFecha(o['Fecha Pago 1']), fFecha(o['Fecha Pago 2']), fFecha(o['Fecha Pago 3'])] } const dc = pagoSugerido(o); return [o.Name, o.Status, o['Order Type'], o.Temporada, o.Marca, o.Cliente, num(o.Units), num(o.Cost), num(o.Price), fXF(o), fFecha(o['ETA']), co, termCobOf(o), fFecha(o['CI Date']), dc ? dc.toISOString().slice(0, 10) : '', pg, pend, est, (diasFactura(o) == null ? '' : diasFactura(o)), plazoDe(o), facturada(o) ? 'Sí' : 'No'] })
     // 2) Reporte por entidad (marca/cliente)
-    const repHead = [entLbl, 'Término', 'Órdenes', amtLbl, verbo, 'Pendiente', ...(!esOut ? ['Fuera de plazo'] : []), 'Estado']
+    const repHead = [entLbl, 'Término', 'Órdenes', amtLbl, verbo, 'Pendiente', ...(!esOut ? ['Vencido por cobrar'] : []), 'Estado']
     const repFilas = repEnt.map((r) => [r.ent, r.termino, r.ordenes, Math.round(r.costo), Math.round(r.pagado), Math.round(r.pend), ...(!esOut ? [Math.round(r.vencido || 0)] : []), r.estado])
     const repTot = ['TOTAL', '', '', Math.round(tot.costo), Math.round(tot.pagado), Math.round(tot.pend), ...(!esOut ? [Math.round(repEnt.reduce((a, r) => a + (r.vencido || 0), 0))] : []), '']
     // 3) Escaleras (mensual / semanal) por marca-cliente
@@ -6020,7 +6020,7 @@ function CobrosScreen() {
       { name: 'Escalera pulso (sem)', aoa: buildEscPulso(true) },
       { name: 'Detalle (pulsos)', aoa: [detHead, ...det] },
       { name: (esOut ? 'Historial pagos' : 'Historial cobros'), aoa: [histHead, ...histFilas, ...(histFilas.length ? [histTot] : [])] }
-    ], (esOut ? 'CashOut_Completo' : 'CashIn_Completo') + '.xlsx')
+    ], (esOut ? 'CashOut_Completo' : 'CashIn_Completo') + '.xlsx', { headRgb: esOut ? '922B21' : '0E7490' })
   }
   // Opciones de los filtros compactos (de los datos del bloque actual). Blanco → '(sin dato)'.
   const mv = (v) => String(v || '').trim() || '(sin dato)'
@@ -6143,7 +6143,7 @@ function CobrosScreen() {
                 </thead>
                 <tbody>
                   {(esOut ? filtered.slice(0, 2500) : [{ __sec: '🧾 FACTURADO · ' + fmt(filtered.filter(facturada).length) + ' órdenes · cobro = fecha de factura (CI Date) + término' }, ...filtered.filter(facturada), { __sec: '🚚 POR FACTURAR (en tránsito) · ' + fmt(filtered.filter((o) => !facturada(o)).length) + ' órdenes · cobro = ETA/XF + 45 días tránsito + término' }, ...filtered.filter((o) => !facturada(o))].slice(0, 2600)).map((o, i) => { if (o.__sec) return <tr key={'sec' + i}><td colSpan={99} style={{ background: '#eef4f6', color: '#0b5566', fontWeight: 800, fontSize: 12, padding: '7px 12px', position: 'sticky', left: 0 }}>{o.__sec}</td></tr>; const pg = pagEff(o); const co = amtOf(o); const pend = co - pg; const est = pend <= 0.5 ? okEst : 'Pendiente'; const selFila = form.nivel === 'Orden' && bU(form.orden) === bU(o.Name); return <tr key={o.Name + i} style={selFila ? { background: '#e0f2fe', outline: '2px solid ' + (esOut ? '#c0392b' : '#2e7d32'), outlineOffset: '-2px' } : undefined}>
-                    <td className="l" style={{ position: 'sticky', left: 0, zIndex: 1, background: selFila ? '#e0f2fe' : '#fff', boxShadow: '2px 0 4px rgba(0,0,0,.06)', fontWeight: 600 }}>{selFila ? '▶ ' : ''}{o['Name']}</td><td className="l">{o['Status']}</td><td className="l">{o['Order Type']}</td><td className="l">{o['Temporada']}</td><td className="l">{o['Marca']}</td><td className="l sub2">{o['Cliente']}</td><td className="tot">{fmt(num(o['Units']))}</td><td className="tot" style={{ color: '#64748b' }}>{money(num(o['Cost']))}</td><td className="tot" style={{ color: '#64748b' }}>{money(num(o['Price']))}</td>{(() => { const x = fXF(o); return <td className="l" style={x ? undefined : { color: '#dc2626', fontWeight: 700 }}>{x || '— sin XF'}</td> })()}{!esOut && <td className="l">{fFecha(o['ETA'])}</td>}{!esOut && (() => { const f = facturada(o); return <td className="l"><span style={{ fontSize: 10, fontWeight: 700, padding: '2px 7px', borderRadius: 10, whiteSpace: 'nowrap', background: f ? '#dcfce7' : '#fef3c7', color: f ? '#166534' : '#92400e' }}>{f ? '🧾 Facturado' : '🚚 Working on it'}</span></td> })()}
+                    <td className="l" style={{ position: 'sticky', left: 0, zIndex: 1, background: selFila ? '#e0f2fe' : '#fff', boxShadow: '2px 0 4px rgba(0,0,0,.06)', fontWeight: 600 }}>{selFila ? '▶ ' : ''}{o['Name']}</td><td className="l">{o['Status']}</td><td className="l">{o['Order Type']}</td><td className="l">{o['Temporada']}</td><td className="l">{o['Marca']}</td><td className="l sub2">{o['Cliente']}</td><td className="tot">{fmt(num(o['Units']))}</td><td className="tot" style={{ color: '#64748b' }}>{money(num(o['Cost']))}</td><td className="tot" style={{ color: '#64748b' }}>{money(num(o['Price']))}</td>{(() => { const x = fXF(o); return <td className="l" style={x ? undefined : (esOut ? { color: '#dc2626', fontWeight: 700 } : { color: 'var(--muted)' })}>{x || (esOut ? '— sin XF' : '—')}</td> })()}{!esOut && <td className="l">{fFecha(o['ETA'])}</td>}{!esOut && (() => { const f = facturada(o); return <td className="l"><span style={{ fontSize: 10, fontWeight: 700, padding: '2px 7px', borderRadius: 10, whiteSpace: 'nowrap', background: f ? '#dcfce7' : '#fef3c7', color: f ? '#166534' : '#92400e' }}>{f ? '🧾 Facturado' : '🚚 Working on it'}</span></td> })()}
                     <td className="tot" style={{ fontWeight: 700 }}>{money(co)}</td>
                     {esOut && <td className="cell" style={{ background: '#eef4ff' }}><input value={termOf(o['Marca'])} onChange={(e) => setTerm(o['Marca'], e.target.value)} onBlur={guardarTerminos} placeholder="ej. 60 días" style={{ width: 100, textAlign: 'left' }} /></td>}
                     {esOut && (() => { const d = pagoSugerido(o); return <td className="l" title="XF + término de la marca" style={{ background: '#eef4ff', fontWeight: d ? 600 : 700, color: d ? '#1458b3' : '#dc2626' }}>{d ? d.toISOString().slice(0, 10) : '— sin XF'}</td> })()}
@@ -6151,11 +6151,11 @@ function CobrosScreen() {
                     {!esOut && <td className="l">{fFecha(o['CI Date'])}</td>}
                     {!esOut && (() => { const d = pagoSugerido(o); const fact = facturada(o); return <td className="l" title={fact ? 'CI Date + término' : 'ETA/XF + 45 días tránsito + término'} style={{ fontWeight: 600, color: d ? (fact ? '#15803d' : '#b45309') : 'var(--muted)' }}>{d ? d.toISOString().slice(0, 10) : '—'}</td> })()}
                     {esOut && (() => { const sv = semOf(o); const enLista = SEMANAS.some((s) => s.iso === sv); const manual = semMap[bU(o.Name)] !== undefined && semMap[bU(o.Name)] !== ''; return <td className="cell" style={{ background: manual ? '#dcfce7' : '#eef4ff' }} title={manual ? 'Semana elegida por ti (manual)' : 'Semana sugerida por la herramienta (XF + término)'}><select value={sv || ''} onChange={(e) => setSem(o, e.target.value)} style={{ fontSize: 11, padding: '3px 6px', maxWidth: 160, fontWeight: manual ? 700 : 400, color: manual ? '#166534' : '#475569', border: manual ? '1.5px solid #16a34a' : '1px solid var(--line)', borderRadius: 6 }}><option value="">— sin semana —</option>{!enLista && sv && <option value={sv}>{semLbl(sv)}{manual ? '' : ' (sugerida)'}</option>}{SEMANAS.map((s) => <option key={s.iso} value={s.iso}>{s.lbl}</option>)}</select>{manual && <span style={{ fontSize: 9, color: '#166534', fontWeight: 700, marginLeft: 4 }}>✓ tú</span>}</td> })()}
-                    <td className="tot" style={{ color: '#2e7d32' }}>{pg ? money(pg) : '—'}</td><td className="tot" style={{ fontWeight: 700, color: pend > 0.5 ? '#c0392b' : '#2e7d32' }}>{money(pend)}</td><td className="l"><Pill estado={est} /></td>
+                    <td className="tot" style={{ color: '#2e7d32' }}>{pg ? money(pg) : '—'}</td><td className="tot" style={{ fontWeight: 700, color: pend > 0.5 ? '#c0392b' : '#2e7d32' }}>{pend > 0.5 ? money(pend) : '0'}</td><td className="l"><Pill estado={est} /></td>
                     {esOut && <td className="l">{fFecha(o['Fecha Pago 1'])}</td>}{esOut && <td className="l">{fFecha(o['Fecha Pago 2'])}</td>}{esOut && <td className="l">{fFecha(o['Fecha Pago 3'])}</td>}
                     {!esOut && <td className="tot">{diasFactura(o) == null ? '' : fmt(diasFactura(o))}</td>}
                     {!esOut && (() => { const pl = plazoDe(o); const fuera = pl === 'Fuera de plazo'; return <td className="l"><span style={{ fontSize: 11, fontWeight: 700, padding: '2px 8px', borderRadius: 10, background: fuera ? '#fdecea' : pl === 'Consignación' ? '#eef2f7' : '#e7f4ea', color: fuera ? '#c0392b' : pl === 'Consignación' ? '#555' : '#2e7d32' }}>{pl || '—'}</span></td> })()}
-                    <td><button className="btn" style={{ padding: '2px 8px' }} onClick={() => addPagoOrden(o)} title={esOut ? 'Registrar un pago' : 'Registrar un cobro'}>{esOut ? '➕ Pago' : '➕ Cobro'}</button></td>
+                    <td>{pend > 0.5 ? <button className="btn" style={{ padding: '2px 8px' }} onClick={() => addPagoOrden(o)} title={esOut ? 'Registrar un pago' : 'Registrar un cobro'}>{esOut ? '➕ Pago' : '➕ Cobro'}</button> : <span style={{ color: '#2e7d32', fontWeight: 800, fontSize: 13 }} title={esOut ? 'Pagada' : 'Cobrada'}>✓</span>}</td>
                   </tr> })}
                 </tbody>
               </table>
@@ -6176,7 +6176,7 @@ function CobrosScreen() {
           <div className="tablewrap" style={{ maxHeight: '68vh' }}>
             <table className="vfix gridcols" style={{ fontSize: 12.5, minWidth: 820 }}>
               {repNivel === 'ent' ?
-                <><thead><tr><th className="l">{entLbl}</th><th className="l">Término</th><th>Órdenes</th><th>{amtLbl}</th><th>{verbo}</th><th>Pendiente</th>{!esOut && <th>Fuera de plazo</th>}<th className="l">Estado</th></tr></thead>
+                <><thead><tr><th className="l">{entLbl}</th><th className="l">Término</th><th>Órdenes</th><th>{amtLbl}</th><th>{verbo}</th><th>Pendiente</th>{!esOut && <th title="Monto por cobrar cuyas facturas ya pasaron el plazo de cobro (vencidas)">Vencido por cobrar</th>}<th className="l">Estado</th></tr></thead>
                   <tbody>{repData.map((r) => <tr key={r.k}><td className="l" style={{ fontWeight: 600 }}>{r.ent}</td><td className="l">{r.termino || '—'}</td><td className="tot">{r.ordenes}</td><td className="tot">{money(r.costo)}</td><td className="tot" style={{ color: '#2e7d32' }}>{money(r.pagado)}</td><td className="tot" style={{ fontWeight: 700, color: r.pend > 0.5 ? '#c0392b' : '#2e7d32' }}>{money(r.pend)}</td>{!esOut && <td className="tot" style={{ color: '#c0392b', fontWeight: 600 }}>{r.vencido ? money(r.vencido) : '—'}</td>}<td className="l"><Pill estado={r.estado} /></td></tr>)}
                     <tr style={{ fontWeight: 800, background: '#f3f6fa' }}><td className="l">TOTAL</td><td></td><td></td><td className="tot">{money(tot.costo)}</td><td className="tot" style={{ color: '#2e7d32' }}>{money(tot.pagado)}</td><td className="tot" style={{ color: tot.pend > 0.5 ? '#c0392b' : '#2e7d32' }}>{money(tot.pend)}</td>{!esOut && <td className="tot" style={{ color: '#c0392b' }}>{money(repData.reduce((a, r) => a + (r.vencido || 0), 0))}</td>}<td></td></tr></tbody></> :
                 <><thead><tr><th className="l">Orden</th><th className="l">Marca</th><th className="l">Cliente</th><th>{amtLbl}</th><th>{verbo}</th><th>Pendiente</th><th className="l">Estado</th>{!esOut && <th>Días</th>}{!esOut && <th className="l">Plazo</th>}</tr></thead>
@@ -10130,51 +10130,26 @@ function loadPptx() {
     tryNext()
   })
 }
-function exportXlsx(aoa, nombre) {
+function exportXlsx(aoa, nombre, opts) {
   const XLSX = window.XLSX
   if (!XLSX) { alert('Excel aún se está cargando, intenta de nuevo en un segundo.'); return }
-  const ws = XLSX.utils.aoa_to_sheet(aoa)
-  try {
-    if (ws['!ref']) {
-      const range = XLSX.utils.decode_range(ws['!ref']); const ncol = range.e.c + 1
-      const TEAL = '0E7490', DARK = '0B5566', TOTBG = 'EEF2F7', SECBG = 'E8F0FE', FAINT = 'E6E9ED'
-      const bAll = { top: { style: 'thin', color: { rgb: FAINT } }, bottom: { style: 'thin', color: { rgb: FAINT } }, left: { style: 'thin', color: { rgb: FAINT } }, right: { style: 'thin', color: { rgb: FAINT } } }
-      ws['!cols'] = Array.from({ length: ncol }, (_, c) => { let w = c === 0 ? 20 : 11; for (let r = 0; r <= range.e.r; r++) { const v = aoa[r] && aoa[r][c]; const L = (v == null ? 0 : String(v).length) + 2; if (L > w) w = Math.min(44, L) } return { wch: w } })
-      ws['!merges'] = ws['!merges'] || []
-      for (let r = range.s.r; r <= range.e.r; r++) {
-        const rowArr = aoa[r] || []; const label = String(rowArr[0] || '')
-        const nonEmpty = rowArr.filter((x) => x !== '' && x != null).length
-        const isHeader = r === 0
-        const isSection = !isHeader && nonEmpty === 1 && label
-        const isTot = !isHeader && /^(TOTAL|SALDO|RESULTADO|SUBTOTAL)/i.test(label)
-        if (isSection) ws['!merges'].push({ s: { r, c: 0 }, e: { r, c: ncol - 1 } })
-        for (let c = range.s.c; c <= range.e.c; c++) {
-          const addr = XLSX.utils.encode_cell({ r, c }); const cell = ws[addr]; if (!cell) continue
-          const s = { alignment: {}, border: { ...bAll } }
-          if (cell.t === 'n') { cell.z = '#,##0;[Red]-#,##0'; s.alignment.horizontal = 'right' }
-          if (isHeader) { s.font = { bold: true, color: { rgb: 'FFFFFF' } }; s.fill = { patternType: 'solid', fgColor: { rgb: TEAL } }; s.alignment = { horizontal: c === 0 ? 'left' : 'center', vertical: 'center' }; s.border = { ...bAll, bottom: { style: 'medium', color: { rgb: DARK } } } }
-          else if (isSection) { s.font = { bold: true, color: { rgb: '1458B3' } }; s.fill = { patternType: 'solid', fgColor: { rgb: SECBG } }; s.alignment.horizontal = 'left' }
-          else if (isTot) { s.font = { bold: true }; s.fill = { patternType: 'solid', fgColor: { rgb: TOTBG } }; if (c === 0) s.alignment.horizontal = 'left' }
-          else { s.fill = { patternType: 'solid', fgColor: { rgb: 'FFFFFF' } }; if (c === 0) s.alignment.horizontal = 'left' }
-          cell.s = s
-        }
-      }
-      ws['!freeze'] = { xSplit: 0, ySplit: 1 }
-      ws['!sheetViews'] = [{ showGridLines: false }]
-    }
-  } catch { }
+  const ws = _styleWs(XLSX, aoa, opts)
   const wb = XLSX.utils.book_new()
   XLSX.utils.book_append_sheet(wb, ws, 'Datos')
   XLSX.writeFile(wb, nombre)
 }
 // Aplica el mismo estilo (header teal, bordes tenues, sin cuadrícula) a una hoja.
-function _styleWs(XLSX, aoa) {
+// Detecta si el encabezado de una columna es dinero (para ponerle el signo $). Excluye fechas, unidades, días, términos, etc.
+function _esMoneyHdr(h) { const s = String(h || '').toLowerCase(); if (!s) return false; if (/unid|d[ií]as|[oó]rden|semana|fecha|t[eé]rmino|plazo|estado|status|sugerido|factur|temp|xf|eta|order type/.test(s)) return false; return /costo|venta|precio|price|cost|abonad|saldo|pendiente|vencido|monto|cobr|pagad|abono|total|importe|\bplan\b|\breal\b/.test(s) }
+function _styleWs(XLSX, aoa, opts) {
+  opts = opts || {}; const HEAD = opts.headRgb || '0E7490'; const moneyAll = !!opts.moneyAll
   const ws = XLSX.utils.aoa_to_sheet(aoa)
   try {
     if (ws['!ref']) {
       const range = XLSX.utils.decode_range(ws['!ref']); const ncol = range.e.c + 1
-      const TEAL = '0E7490', DARK = '0B5566', TOTBG = 'EEF2F7', SECBG = 'E8F0FE', FAINT = 'E6E9ED'
+      const DARK = '0B5566', TOTBG = 'EEF2F7', SECBG = 'E8F0FE', FAINT = 'E6E9ED'
       const bAll = { top: { style: 'thin', color: { rgb: FAINT } }, bottom: { style: 'thin', color: { rgb: FAINT } }, left: { style: 'thin', color: { rgb: FAINT } }, right: { style: 'thin', color: { rgb: FAINT } } }
+      const headRow = aoa[0] || []; const moneyCol = {}; for (let c = 0; c < ncol; c++) moneyCol[c] = moneyAll || _esMoneyHdr(headRow[c])
       ws['!cols'] = Array.from({ length: ncol }, (_, c) => { let w = c === 0 ? 20 : 11; for (let r = 0; r <= range.e.r; r++) { const v = aoa[r] && aoa[r][c]; const L = (v == null ? 0 : String(v).length) + 2; if (L > w) w = Math.min(44, L) } return { wch: w } })
       ws['!merges'] = ws['!merges'] || []
       for (let r = range.s.r; r <= range.e.r; r++) {
@@ -10187,26 +10162,26 @@ function _styleWs(XLSX, aoa) {
         for (let c = range.s.c; c <= range.e.c; c++) {
           const addr = XLSX.utils.encode_cell({ r, c }); const cell = ws[addr]; if (!cell) continue
           const s = { alignment: {}, border: { ...bAll } }
-          if (cell.t === 'n') { cell.z = '#,##0;[Red]-#,##0'; s.alignment.horizontal = 'right' }
-          if (isHeader) { s.font = { bold: true, color: { rgb: 'FFFFFF' } }; s.fill = { patternType: 'solid', fgColor: { rgb: TEAL } }; s.alignment = { horizontal: c === 0 ? 'left' : 'center', vertical: 'center' }; s.border = { ...bAll, bottom: { style: 'medium', color: { rgb: DARK } } } }
+          if (cell.t === 'n') { cell.z = moneyCol[c] ? '"$"#,##0;[Red]-"$"#,##0' : '#,##0;[Red]-#,##0'; s.alignment.horizontal = 'right' }
+          if (isHeader) { s.font = { bold: true, color: { rgb: 'FFFFFF' } }; s.fill = { patternType: 'solid', fgColor: { rgb: HEAD } }; s.alignment = { horizontal: c === 0 ? 'left' : 'center', vertical: 'center' }; s.border = { ...bAll, bottom: { style: 'medium', color: { rgb: DARK } } } }
           else if (isSection) { s.font = { bold: true, color: { rgb: '1458B3' } }; s.fill = { patternType: 'solid', fgColor: { rgb: SECBG } }; s.alignment.horizontal = 'left' }
           else if (isTot) { s.font = { bold: true }; s.fill = { patternType: 'solid', fgColor: { rgb: TOTBG } }; if (c === 0) s.alignment.horizontal = 'left' }
           else { s.fill = { patternType: 'solid', fgColor: { rgb: 'FFFFFF' } }; if (c === 0) s.alignment.horizontal = 'left' }
           cell.s = s
         }
       }
-      ws['!freeze'] = { xSplit: 0, ySplit: 1 }
-      ws['!sheetViews'] = [{ showGridLines: false }]
+      ws['!freeze'] = { xSplit: 0, ySplit: 1, topLeftCell: 'A2', activePane: 'bottomLeft', state: 'frozen' }
+      ws['!sheetViews'] = [{ showGridLines: false, pane: { ySplit: 1, topLeftCell: 'A2', activePane: 'bottomLeft', state: 'frozen' } }]
     }
   } catch { }
   return ws
 }
-// Exporta un libro con varias hojas: sheets = [{ name, aoa }]
-function exportXlsxMulti(sheets, nombre) {
+// Exporta un libro con varias hojas: sheets = [{ name, aoa }]. opts.headRgb = color de encabezado.
+function exportXlsxMulti(sheets, nombre, opts) {
   const XLSX = window.XLSX
   if (!XLSX) { alert('Excel aún se está cargando, intenta de nuevo en un segundo.'); return }
   const wb = XLSX.utils.book_new()
-  sheets.forEach((sh) => XLSX.utils.book_append_sheet(wb, _styleWs(XLSX, sh.aoa), String(sh.name || 'Hoja').slice(0, 31)))
+  sheets.forEach((sh) => XLSX.utils.book_append_sheet(wb, _styleWs(XLSX, sh.aoa, { headRgb: (opts && opts.headRgb), moneyAll: /^(proy|escalera)/i.test(String(sh.name || '')) }), String(sh.name || 'Hoja').slice(0, 31)))
   XLSX.writeFile(wb, nombre)
 }
 function importXlsx(file, cb) {
