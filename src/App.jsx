@@ -47,7 +47,7 @@ export function TipLayer() {
   }, [])
   return null
 }
-import { initAuth, signIn, switchAccount, isSignedIn, getEmail, getName, onAuth, gReadTab, gLoadConfig, gSaveConfig, gDeleteEmpresa, gLoadAvatars, gSaveAvatar, gSaveRows, gSaveHistorico, gHistorico, gLoadAdmins, gSaveAdmins, gLoadMarcas, gSaveMarcas, gPlan2027, gViajesRef, gMkRef, gLogExpRef, gComisRef, gGAdminRef, gABP2027Ref, gLoadLogRef, gLogRef2026, gLoadEstado, gSaveEstado, gLoadClientes, gAddCliente, gTumarReal, gTumarClientes, gTumarGastos, gTahoCompras, gWriteReport, gReadTabs, gClientesArmonizados, normCliente } from './google'
+import { initAuth, signIn, switchAccount, isSignedIn, getEmail, getName, onAuth, gReadTab, gLoadConfig, gSaveConfig, gDeleteEmpresa, gLoadAvatars, gSaveAvatar, gSaveRows, gSaveHistorico, gHistorico, gLoadAdmins, gSaveAdmins, gLoadMarcas, gSaveMarcas, gPlan2027, gViajesRef, gMkRef, gLogExpRef, gComisRef, gGAdminRef, gABP2027Ref, gLoadLogRef, gLogRef2026, gLoadEstado, gSaveEstado, gLoadClientes, gAddCliente, gTumarReal, gTumarClientes, gTumarGastos, gTahoCompras, gWriteReport, gReadTabs, gClientesArmonizados, gBaseCorrecto, normCliente } from './google'
 
 /* ===== Estado del modelo por empresa: espejo Google Sheet ⇄ localStorage =====
    El Sheet (hoja Cap_Estado) es la fuente de verdad; localStorage es solo un
@@ -220,9 +220,11 @@ function refCat(marca, cli, cat) {
 // Unión: histórico 2025/2026 + Cap_Ventas (2028) + clientes nuevos (addcli) + Master_2026 (solo Energy Brands) + TUMAR.
 // Dedup por normCliente. Todas las vistas deben usar esta función para que la lista sea la misma en todos lados.
 function clientesMarca(mca, empresa, src) {
-  const { hist, ventas, master, tpCli } = src || {}
+  const { hist, ventas, master, tpCli, corr } = src || {}
+  // cc = nombre CORRECTO (armonizado) desde Base_Clientes si se pasó el diccionario; si no, el nombre tal cual.
+  const cc = (name) => { const k = normCliente ? normCliente(name) : String(name || '').toUpperCase(); return (corr && k && corr[k]) ? corr[k] : String(name || '').trim() }
   const set = new Set()
-  const A = (c) => { const s = String(c || '').trim(); if (s) set.add(s) }
+  const A = (c) => { const s = cc(c); if (s) set.add(s) }
   ;(hist || []).forEach((r) => { if (upper(r[0]) !== upper(empresa) || upper(r[5]) !== upper(mca)) return; const y = String(r[1]); if (y !== '2025' && y !== '2026') return; A(r[8]) })
   ;(ventas || []).forEach((r) => { if (upper(r[0]) !== upper(empresa) || upper(r[3]) !== upper(mca)) return; A(r[1]) })
   try { const add = JSON.parse(localStorage.getItem('addcli_' + empresa) || '{}'); (add[mca] || []).forEach(A) } catch { }
@@ -9308,7 +9310,12 @@ function CategoriasForm({ role, usuario, empresa, sbus, fixedMarca }) {
   // Clientes de la marca (para el % por cliente) + referencia FW26/SS26
   const [hist, setHist] = useState([]); const [ventasR, setVentasR] = useState([])
   const [masterRef, setMasterRef] = useState([])
+  const [corr, setCorr] = useState({})
+  useEffect(() => { gBaseCorrecto().then((c) => { if (c && c.ok) setCorr(c.map || {}) }) }, [])
+  const cc = (name) => { const k = normCliente(name); return (k && corr[k]) ? corr[k] : String(name || '').trim() }
   useEffect(() => { (async () => { try { const j = await gHistorico(); if (j && j.ok && j.values) setHist(j.values.slice(1)) } catch { } try { const j2 = await gReadTab('Cap_Ventas'); if (j2 && j2.ok && j2.values) setVentasR(j2.values.slice(1)) } catch { } try { const j3 = await gReadTab('Master_2026'); if (j3 && j3.ok && j3.values) setMasterRef(j3.values.slice(1)) } catch { } })() }, [empresa])
+  // Mapa reverso CORRECTO → nombres crudos (para respaldar % por cliente capturados con el nombre viejo).
+  const rawsByCorrCat = useMemo(() => { const m = {}; const add = (raw) => { const h = cc(raw); const r = String(raw || '').trim(); if (r && upper(r) !== upper(h)) (m[h] = m[h] || new Set()).add(r) }; (masterRef || []).forEach((r) => add(r[3])); (hist || []).forEach((r) => add(r[8])); return m }, [masterRef, hist, corr])
   // Referencia real por cliente+categoría desde la pestaña Master_2026 (cantidad final despachada por marca·temporada·cliente·categoría ABP).
   // Columnas Master_2026: MARCA(0) TEMPORADA(1) CANAL(2) CLIENTE(3) CODIGO(4) DESCRIPCION(5) CATEGORIA_ABP(6) CANTIDAD_FINAL(7)
   const masterMap = useMemo(() => {
@@ -9318,13 +9325,14 @@ function CategoriasForm({ role, usuario, empresa, sbus, fixedMarca }) {
       if (!mar || !cli || !cat || !q) return
       const b = temp.indexOf('FW') >= 0 ? 'fw' : (temp.indexOf('SS') >= 0 ? 'ss' : null); if (!b) return
       m[mar] = m[mar] || {}
-      const nk = normCliente ? normCliente(cli) : upper(cli)
-      m[mar][nk] = m[mar][nk] || { disp: cli, fw: {}, ss: {}, tfw: 0, tss: 0 }
+      const corrCli = cc(cli)
+      const nk = normCliente ? normCliente(corrCli) : upper(corrCli)
+      m[mar][nk] = m[mar][nk] || { disp: corrCli, fw: {}, ss: {}, tfw: 0, tss: 0 }
       m[mar][nk][b][cat] = (m[mar][nk][b][cat] || 0) + q
       if (b === 'fw') m[mar][nk].tfw += q; else m[mar][nk].tss += q
     })
     return m
-  }, [masterRef])
+  }, [masterRef, corr])
   // Clientes que vienen del master (por marca) para completar la lista de abajo.
   const masterClientesDe = (mar) => { const tbl = masterMap[upper(mar)]; return tbl ? Object.values(tbl).map((e) => e.disp) : [] }
   // Peso de la categoría por cliente, desde el master. % = uds de esa categoría / total del cliente, por temporada.
@@ -9342,9 +9350,11 @@ function CategoriasForm({ role, usuario, empresa, sbus, fixedMarca }) {
   }
   const [catPct, setCatPct] = useState(() => { try { return JSON.parse(localStorage.getItem('catpct_' + empresa) || '{}') } catch { return {} } })
   useEffect(() => { try { localStorage.setItem('catpct_' + empresa, JSON.stringify(catPct)) } catch { } }, [catPct, empresa])
-  const clientes = clientesMarca(marca, empresa, { hist, ventas: ventasR, master: masterRef })
+  const clientes = clientesMarca(marca, empresa, { hist, ventas: ventasR, master: masterRef, corr })
   const pctKey = (cli, cat) => cli + '|' + marca + '|' + cat
   const setPct = (cli, cat, v) => setCatPct({ ...catPct, [pctKey(cli, cat)]: v })
+  // Lee el % guardado; si no hay bajo el nombre armonizado, cae al nombre crudo viejo (respaldo).
+  const getPct = (cli, cat) => { let v = catPct[pctKey(cli, cat)]; if (v === undefined || v === '') { const rr = rawsByCorrCat[cli]; if (rr) { for (const rw of rr) { const vv = catPct[rw + '|' + marca + '|' + cat]; if (vv !== undefined && vv !== '') { v = vv; break } } } } return v }
   async function guardar() {
     setSaving(true); setMsg(null)
     const sbu = sbuDe(sbus, marca)
@@ -9393,9 +9403,9 @@ function CategoriasForm({ role, usuario, empresa, sbus, fixedMarca }) {
             <thead><tr><th className="l">Cliente</th>{lista.map((c) => <th key={c.cat}>{c.cat}</th>)}<th>Total %</th></tr></thead>
             <tbody>
               {clientes.length === 0 && <tr><td className="l" colSpan={lista.length + 2}>No hay clientes con histórico para {marca}.</td></tr>}
-              {clientes.map((cli) => { const tot = lista.reduce((a, c) => a + num(catPct[pctKey(cli, c.cat)]), 0); const ok = Math.round(tot) === 100; const vacio = tot === 0; return <tr key={cli}><td className="l">{cli}</td>{lista.map((c) => { const ref = refCat(marca, cli, c.cat); return (
+              {clientes.map((cli) => { const tot = lista.reduce((a, c) => a + num(getPct(cli, c.cat)), 0); const ok = Math.round(tot) === 100; const vacio = tot === 0; return <tr key={cli}><td className="l">{cli}</td>{lista.map((c) => { const ref = refMaster(marca, cli, c.cat); return (
                 <td key={c.cat} style={{ textAlign: 'center' }}>
-                  <div className="cell" style={{ display: 'inline-block' }}><input value={catPct[pctKey(cli, c.cat)] ?? ''} onChange={(e) => setPct(cli, c.cat, e.target.value)} inputMode="decimal" placeholder="%" style={{ width: 54 }} /></div>
+                  <div className="cell" style={{ display: 'inline-block' }}><input value={getPct(cli, c.cat) ?? ''} onChange={(e) => setPct(cli, c.cat, e.target.value)} inputMode="decimal" placeholder="%" style={{ width: 54 }} /></div>
                   <div className="unit" style={{ fontSize: 10, marginTop: 3, whiteSpace: 'nowrap', color: ref ? '#2563eb' : 'var(--muted)', fontWeight: ref ? 700 : 400 }}>{ref ? <>ref{ref.fw != null ? ' FW26 ' + ref.fw + '%' : ''}{ref.ss != null ? (ref.fw != null ? ' · ' : ' ') + 'SS26 ' + ref.ss + '%' : ''}</> : ''}</div>
                 </td>) })}<td className="tot" style={{ fontWeight: 800, color: vacio ? 'var(--muted)' : ok ? 'var(--ok)' : 'var(--bad)', background: vacio ? undefined : ok ? '#eef9f0' : '#fdeeee' }}>{vacio ? '—' : tot.toFixed(0) + '%'}{!vacio && (ok ? ' ✓' : ' ✗')}</td></tr> })}
             </tbody>
@@ -9426,6 +9436,10 @@ function ProjectionForm({ role, usuario, empresa, sbus, fixedMarca }) {
   // Clientes agregados a mano (por marca) + sus unidades 2028 manuales (clientes sin histórico 2026)
   const [addCli, setAddCli] = useState(() => { try { return JSON.parse(localStorage.getItem('addcli_' + empresa) || '{}') } catch { return {} } })
   const [manual, setManual] = useState(() => { try { return JSON.parse(localStorage.getItem('ventas_manual_' + empresa) || '{}') } catch { return {} } })
+  // Diccionario de nombre CORRECTO (armonizado) desde la pestaña Base_Clientes. cc() devuelve el nombre armonizado.
+  const [corr, setCorr] = useState({})
+  useEffect(() => { gBaseCorrecto().then((c) => { if (c && c.ok) setCorr(c.map || {}) }) }, [])
+  const cc = (name) => { const k = normCliente(name); return (k && corr[k]) ? corr[k] : String(name || '').trim() }
   // Limpieza automática: elimina valores basura (negativos o no numéricos) que hayan quedado en el navegador
   // de versiones/pruebas viejas. Solo se conservan unidades > 0 (lo realmente capturado).
   useEffect(() => { setManual((prev) => { const next = {}; let changed = false; Object.keys(prev).forEach((k) => { const n = num(prev[k]); if (n > 0) next[k] = prev[k]; else changed = true }); return changed ? next : prev }) }, [empresa])
@@ -9495,32 +9509,34 @@ function ProjectionForm({ role, usuario, empresa, sbus, fixedMarca }) {
   const aucPorCat = (mca) => { const out = {}; let marcaAuc = null; producto.forEach((r) => { if (upper(r[0]) !== upper(empresa) || upper(r[3]) !== upper(mca)) return; const rub = String(r[1] || ''); if (rub.indexOf('AUC · ') === 0) out[rub.slice(6)] = MESES.map((_, j) => num(r[4 + j])); else if (upper(rub) === 'AUC') marcaAuc = MESES.map((_, j) => num(r[4 + j])) }); if (marcaAuc) catList.forEach((c) => { const cat = c.cat || c; if (!out[cat]) out[cat] = marcaAuc }); return out }
   useEffect(() => { try { localStorage.setItem('ventas_growth_' + empresa, JSON.stringify(growth)) } catch { } }, [growth, empresa])
 
-  const u2026 = {}, u2025 = {}, cliByMarca = {}, paisByCli = {}
-  hist.forEach((r) => { const cli = r[8], pais = String(r[9] || '').trim(); if (cli && pais && !paisByCli[cli]) paisByCli[cli] = pais })
-  hist.forEach((r) => { if (upper(r[3]).indexOf('UNIDAD') < 0) return; if (String(r[1]) !== '2026') return; const mi = mesIdx(r[6]); if (mi < 0) return; const mar = r[5], cli = r[8] || '(sin cliente)', k = cli + '|' + mar; (u2026[k] = u2026[k] || Array(12).fill(0))[mi] += num(r[7]); (cliByMarca[mar] = cliByMarca[mar] || new Set()).add(cli) })
-  hist.forEach((r) => { if (upper(r[3]).indexOf('UNIDAD') < 0) return; if (String(r[1]) !== '2025') return; const mi = mesIdx(r[6]); if (mi < 0) return; const mar = r[5], cli = r[8] || '(sin cliente)', k = cli + '|' + mar; (u2025[k] = u2025[k] || Array(12).fill(0))[mi] += num(r[7]) })
+  const u2026 = {}, u2025 = {}, cliByMarca = {}, paisByCli = {}, rawsByCorr = {}
+  const regRaw = (corrName, raw) => { const r = String(raw || '').trim(); if (r && upper(r) !== upper(corrName)) (rawsByCorr[corrName] = rawsByCorr[corrName] || new Set()).add(r) }
+  hist.forEach((r) => { const cli = cc(r[8]), pais = String(r[9] || '').trim(); if (cli && pais && !paisByCli[cli]) paisByCli[cli] = pais })
+  hist.forEach((r) => { if (upper(r[3]).indexOf('UNIDAD') < 0) return; if (String(r[1]) !== '2026') return; const mi = mesIdx(r[6]); if (mi < 0) return; const mar = r[5], cli = cc(r[8] || '(sin cliente)'), k = cli + '|' + mar; regRaw(cli, r[8]); (u2026[k] = u2026[k] || Array(12).fill(0))[mi] += num(r[7]); (cliByMarca[mar] = cliByMarca[mar] || new Set()).add(cli) })
+  hist.forEach((r) => { if (upper(r[3]).indexOf('UNIDAD') < 0) return; if (String(r[1]) !== '2025') return; const mi = mesIdx(r[6]); if (mi < 0) return; const mar = r[5], cli = cc(r[8] || '(sin cliente)'), k = cli + '|' + mar; regRaw(cli, r[8]); (u2025[k] = u2025[k] || Array(12).fill(0))[mi] += num(r[7]) })
   // TUMAR: el histórico 2026 por cliente viene de TUMAR Performance (unidades reales por marca/mes), no del EBP.
   if (empresa === 'TUMAR' && tpCli && tpCli.clientes) {
     Object.entries(tpCli.clientes).forEach(([mar, cls]) => { Object.entries(cls).forEach(([cli, arr]) => { u2026[cli + '|' + mar] = arr.slice(); (cliByMarca[mar] = cliByMarca[mar] || new Set()).add(cli) }) })
   }
   const histClientes = [...(cliByMarca[marca] || [])].sort((a, b) => (u2026[b + '|' + marca] || []).reduce((s, v) => s + v, 0) - (u2026[a + '|' + marca] || []).reduce((s, v) => s + v, 0))
   const histSet = new Set(histClientes.map((c) => upper(c)))
-  const addedFor = (addCli[marca] || []).filter((c) => !histSet.has(upper(c)))
+  const addedFor = [...new Set((addCli[marca] || []).map((c) => { const h = cc(c); regRaw(h, c); return h }))].filter((c) => !histSet.has(upper(c)))
   // Clientes que ya tienen plan 2028 guardado en la hoja pero no están en histórico ni agregados: también deben salir.
-  const venCli = [...new Set(venSheet.filter((r) => upper(r[0]) === upper(empresa) && upper(r[3]) === upper(marca) && MESES.reduce((a, _, mi) => a + num(r[4 + mi]), 0) > 0).map((r) => String(r[1] || '').trim()).filter(Boolean))]
+  const venCli = [...new Set(venSheet.filter((r) => upper(r[0]) === upper(empresa) && upper(r[3]) === upper(marca) && MESES.reduce((a, _, mi) => a + num(r[4 + mi]), 0) > 0).map((r) => { const raw = String(r[1] || '').trim(); const h = cc(raw); if (raw) regRaw(h, raw); return h }).filter(Boolean))]
   const yaEn = new Set([...histClientes, ...addedFor].map((c) => upper(c)))
   const desdeHoja = venCli.filter((c) => !yaEn.has(upper(c)))
   // Clientes semilla por empresa (ej. TUMAR, del Excel) que aún no están en histórico/hoja/agregados.
   const yaEn2 = new Set([...histClientes, ...addedFor, ...desdeHoja].map((c) => upper(c)))
-  const seedCli = (SEED_CLIENTES[empresa] || []).filter((c) => !yaEn2.has(upper(c)))
+  const seedCli = [...new Set((SEED_CLIENTES[empresa] || []).map((c) => cc(c)))].filter((c) => !yaEn2.has(upper(c)))
   // Clientes del Master_2026 (solo Energy Brands) que aún no están en ninguna de las fuentes anteriores: lista ÚNICA en toda la empresa.
-  const masterCliRaw = (upper(empresa) === 'ENERGY BRANDS') ? [...new Set(master2026.filter((r) => upper(r[0]) === upper(marca)).map((r) => String(r[3] || '').trim()).filter(Boolean))] : []
+  const masterCliRaw = (upper(empresa) === 'ENERGY BRANDS') ? [...new Set(master2026.filter((r) => upper(r[0]) === upper(marca)).map((r) => { const raw = String(r[3] || '').trim(); const h = cc(raw); if (raw) regRaw(h, raw); return h }).filter(Boolean))] : []
   const yaEn3 = new Set([...histClientes, ...addedFor, ...desdeHoja, ...seedCli].map((c) => upper(c)))
   const masterCli = masterCliRaw.filter((c) => !yaEn3.has(upper(c))).sort((a, b) => a.localeCompare(b))
   let clientes = [...histClientes, ...addedFor, ...desdeHoja, ...seedCli, ...masterCli]
   if (useVend) clientes = clientes.slice().sort((a, b) => vendOf(a) - vendOf(b)) // agrupa por vendedor (V1 arriba, V2 abajo)
   const esNuevo = (cli) => !histSet.has(upper(cli)) // sin histórico 2026 → unidades 2028 manuales
-  const g = (cli) => num(growth[cli + '|' + marca])
+  const rawsOf = (cli) => rawsByCorr[cli] ? [...rawsByCorr[cli]] : [] // nombres crudos que mapean a este cliente armonizado (respaldo de datos viejos)
+  const g = (cli) => { let v = growth[cli + '|' + marca]; if (v === undefined || v === '') { for (const rw of rawsOf(cli)) { const gv = growth[rw + '|' + marca]; if (gv !== undefined && gv !== '') { v = gv; break } } } return num(v) }
   const u26 = (cli, mi) => (u2026[cli + '|' + marca] || [])[mi] || 0
   const u25 = (cli, mi) => (u2025[cli + '|' + marca] || [])[mi] || 0
   const showY25 = !ES_TUMAR_LIKE(empresa) // modelo TUMAR no usa histórico 2025
@@ -9528,7 +9544,7 @@ function ProjectionForm({ role, usuario, empresa, sbus, fixedMarca }) {
   const mKey = (cli, mi) => marca + '|' + cli + '|' + mi
   // 2028 = el % de crecimiento define el TOTAL objetivo (sobre 2026). Los meses arrancan VACÍOS:
   // el vendedor decide cómo repartir ese total por mes (celdas amarillas). Debe completarlo.
-  const u28 = (cli, mi) => { const cur = manual[mKey(cli, mi)]; return (cur === undefined || cur === '') ? 0 : Math.max(0, Math.round(num(cur))) }
+  const u28 = (cli, mi) => { let cur = manual[mKey(cli, mi)]; if (cur === undefined || cur === '') { for (const rw of rawsOf(cli)) { const v = manual[marca + '|' + rw + '|' + mi]; if (v !== undefined && v !== '') { cur = v; break } } } return (cur === undefined || cur === '') ? 0 : Math.max(0, Math.round(num(cur))) }
   const objetivo28 = (cli) => esNuevo(cli) ? null : Math.round(MESES.reduce((a, _, mi) => a + u26(cli, mi), 0) * (1 + g(cli) / 100))
   const setG = (cli, val) => setGrowth({ ...growth, [cli + '|' + marca]: val })
   const setMan = (cli, mi, val) => setManual({ ...manual, [mKey(cli, mi)]: val })

@@ -504,6 +504,19 @@ export async function gClientesArmonizados() {
   _armCache = out; _armAt = Date.now(); return out
 }
 
+// Diccionario de nombre CORRECTO (armonizado) desde la pestaña Base_Clientes del ABP: { map: {NOMBRE_NORMALIZADO: 'CORRECTO'} }.
+let _corrCache = null, _corrAt = 0
+export async function gBaseCorrecto() {
+  if (_corrCache && Date.now() - _corrAt < 300000) return _corrCache
+  const out = { ok: true, map: {} }
+  try {
+    const j = await gReadTab('Base_Clientes')
+    const rows = (j && j.ok && j.values) ? j.values.slice(1) : []
+    rows.forEach((r) => { const nom = String(r[0] || '').trim(), cor = String(r[1] || '').trim(); if (!nom || !cor) return; const k = normCliente(nom); if (k && !out.map[k]) out.map[k] = cor })
+  } catch { }
+  _corrCache = out; _corrAt = Date.now(); return out
+}
+
 export async function gSaveHistorico(values) {
   await ensureTab('Historico', HIST_HEAD)
   const W = HIST_HEAD.length
